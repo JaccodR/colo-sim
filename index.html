@@ -44,7 +44,7 @@ button:focus-visible,select:focus-visible,.c:focus-visible{outline:3px solid #ff
 <header><h1 id="name"></h1><p id="about"></p></header>
 <section id="setup" hidden><div class="row" id="waves"><button data-wave="1">Wave 1: serpent</button><button data-wave="2">Wave 2: one jav</button><button data-wave="3">Wave 3: two javs</button><button data-wave="4">Wave 4: manticore</button></div><p id="help"></p>
 <div class="row"><button data-piece="you"><i style="background:#ff3b30">Y</i><span></span></button><button data-piece="serpent"><i style="background:#22e6f2">S</i><span></span></button><button data-piece="jav"><i style="background:#6fff4d">J</i><span></span></button><button data-piece="jav2"><i style="background:#ffe14d">J2</i><span></span></button>
-<label id="energy">Spec energy <input type="number" min="0" max="100" step="5" value="0" inputmode="numeric" aria-label="Spec energy at the start of the wave, 0 to 100">%</label><label id="charge">Death Charge <select aria-label="Death Charge available"><option value="0">not available</option><option value="1">available</option><option value="2">available, 2 kills (Yama upgrade)</option></select></label><label id="surge"><input type="checkbox"> Surge pot available</label><label id="with" hidden>with <select aria-label="Spec weapons"><option value="cd">claws or Dinh's</option><option value="c">claws only</option><option value="d">Dinh's only</option></select></label><button id="solve">Solve</button><button id="again" hidden>Solve again</button><button id="all"></button><button id="cancel">Cancel</button></div><p id="state" aria-live="polite"></p><progress id="bar" max="1" value="0" hidden></progress>
+<label id="energy">Spec energy <input type="number" min="0" max="100" step="5" value="0" inputmode="numeric" aria-label="Spec energy at the start of the wave, 0 to 100">%</label><label id="charge">Death Charge <select aria-label="Death Charge available"><option value="0">not available</option><option value="2">available</option></select></label><label id="surge"><input type="checkbox"> Surge pot available</label><label id="with" hidden>with <select aria-label="Spec weapons"><option value="cd">claws or Dinh's</option><option value="c">claws only</option><option value="d">Dinh's only</option></select></label><button id="solve">Solve</button><button id="again" hidden>Solve again</button><button id="all"></button><button id="cancel">Cancel</button></div><p id="state" aria-live="polite"></p><progress id="bar" max="1" value="0" hidden></progress>
 <details id="saved"><summary id="savedsum">Saved solves</summary><p id="lost" class="warn">This window can't keep saves after you close it. Save them to a file.</p><div class="row"><label><input type="checkbox" id="every"> Show every wave and starting tile</label><button id="export">Save to a file</button><button id="import">Add from a file</button><input type="file" id="file" accept=".json,application/json" hidden></div><div class="scroll"><table id="list"></table></div></details></section>
 <div id="top"><svg id="map" role="img" aria-label="Arena map with the position of everyone on this tick"></svg>
 <section><div id="now"><span id="tick"></span><span id="time"></span></div><div id="say" aria-live="polite"></div><div id="bars"></div>
@@ -56,7 +56,7 @@ button:focus-visible,select:focus-visible,.c:focus-visible{outline:3px solid #ff
 <section id="order"></section>
 <details><summary>What is assumed</summary><ul>
 <li>Specs cost 50 energy each, claws or Dinh's. The energy you fill in is what you have when the wave starts. The 10% that comes back every 30 seconds is not counted, because the page can't know when your next 10% comes. Claws land one tick after the swing's normal tick, because their last two hits do. Dinh's hits its target twice and everything else once if its south-west tile is within 5 tiles of you and no pillar or wall is in between. That is how the game's own scripts pick NPCs in an area, and it matches what you see in game. The solver first finds the best order without specs, then puts the specs where they save most time.</li>
-<li>Death Charge gives 15% on the first kill within a minute of casting, or the first 2 kills with the upgrade from Yama. The surge potion gives 25%, once every 5 minutes. Energy never goes above 100% (OSRS Wiki). Assumed: both take one tick's click and don't delay your attack, the energy is there one tick after the killing hit lands, and a kill by your thrall's hit doesn't count. You cast and drink on a tick without another click, only once all of its energy fits (Death Charge at 85% or lower, 70% or lower for 2 kills, the potion at 75% or lower), and only if it gives you a spec you otherwise couldn't do.</li>
+<li>Death Charge is the upgraded one from Yama: 15% for each of the first 2 kills within a minute of casting. The surge potion gives 25%, once every 5 minutes. Energy never goes above 100% (OSRS Wiki). Assumed: both take one tick's click and don't delay your attack, the energy is there one tick after the killing hit lands, and a kill by your thrall's hit doesn't count. You cast and drink on a tick without another click, only once all of its energy fits (Death Charge at 70% or lower, the potion at 75% or lower), and only if it gives you a spec you otherwise couldn't do.</li>
 <li>Every solve is saved in this browser under its exact inputs: wave, starting tile, spawns, energy, Death Charge, surge pot and spec weapons. Two javs the other way round count as the same spawn. Clearing your browser data removes them, a saved file doesn't.</li>
 <li>The shadow on the melee frem always comes first and kills it. The frems start in the centre.</li>
 <li>The order is one simple rule per situation, not a perfect answer for every exact HP. The solver tries many orders, but cannot prove that nothing is faster.</li>
@@ -475,10 +475,11 @@ function makeSolver(D, WALL) {
     const only1 = P.s == NONE || P.j == NONE, runs = [[WORTH[0], false, 0]]; if (!only1) runs.push([WORTH[1], false, 0]); if (RED && DRAG) runs.push([WORTH[0], true, 0]);
     // on the way only specs that don't depend on a lucky kill: the melee frem always dies to the shadow
     const sure = Math.min(SPECS, Math.floor((ENERGY + SURGE * 25 + (CHARGE ? 15 : 0)) / 50)); if (sure) { runs.push([WORTH[0], RED, sure]); if (!only1) runs.push([WORTH[1], RED, sure]) }
+    runs.push([WORTH[0], false, 0, 0]); if (sure) runs.push([WORTH[0], false, sure, 0]);     // also without ever waiting: those orders got lost among the ones that wait
     const two = runs.map(r => drag(W, P, ...r)), all = new Map(); for (const r of two) for (const o of r.opens) if (!all.has(o[0])) all.set(o[0], o);
     return { s: P.s, j: P.j, k: P.k, opens: [...all.values()], better: Math.max(...two.map(r => r.better)), states: two.map(r => r.states), full: two.some(r => r.full) };
   }
-  function drag(W, P, wt, red = RED, most = 0) {        // most: specs you may use on the way
+  function drag(W, P, wt, red = RED, most = 0, slack = LOST) {        // most: specs you may use on the way, slack: how many ticks an attack may be late
     const old = [...P.open.values()].map(o => { const at = Math.min(...o.ways.map(w => w[1])); return [Math.max(at, o.pre ? o.pre.ready : 5) - (o.pre ? gain(o.pre.seq.map(a => a.e), wt) : 0), at] }), had = Math.min(...old.map(o => o[0]));
     const T1 = Math.min(23, Math.min(...old.map(o => o[1])) + LATER), gs = P.s, gj = P.j, gk = P.k;
     if (!REC) REC = { par: new Int32Array(ROOM), cfg: new Int32Array(ROOM), hit: new Int32Array(ROOM), tile: new Int16Array(ROOM), mid: new Int16Array(ROOM), sunk: new Int32Array(ROOM) };
@@ -518,7 +519,7 @@ function makeSolver(D, WALL) {
             for (const e of options(s2, j2, k2, l[1], W.full)) if ((!e.spec || atk[a].used < most) && e.thr == x && (e.ranged ? e.kind : "scythe") == kind && uses(e).every(k => far(FREM[k][0], l[1] + FREM[k][1]) <= 2 * t + 2)) put(c2, l[1], l[0], i, strike(a, e, t), t);
           }
         }
-        if (red && DRAG && late >= -1 && late < LOST && t < T1) {        // run under one of them, attack it on the next tick
+        if (red && DRAG && late >= -1 && late < slack && t < T1) {        // run under one of them, attack it on the next tick
           const [s, j, k] = CFG[c];
           for (const [b, n, x] of [[s, 1, S], [j, 3, J], [k, 3, K]]) if (b != NONE && far(p, n == 3 ? near(b, p) : b) <= 2) for (const [z, mids] of HOP[p]) {
             if (z == p || below(z, s, j, k).join() != x + "") continue; const m = mids ? mids[0] : -1, c1 = held(m >= 0 ? cross(c, m) : c, z, x), [s1, j1, k1] = CFG[c1]; if (below(z, s1, j1, k1).length != 1) continue;
@@ -528,7 +529,7 @@ function makeSolver(D, WALL) {
             }
           }
         }
-        if (late >= LOST) continue;
+        if (late >= slack) continue;
         const [s, j, k] = CFG[c];
         for (const [q, mids] of HOP[p]) { const m = mids ? mids[0] : -1; if (stack && m >= 0 && under(m, s, j, k)) put(go(cross(c, m), q), q, m, i, a, t); else put(go(c, q), q, -1, i, a, t) }
       }
@@ -776,19 +777,23 @@ function makeSolver(D, WALL) {
 
   // --- no useless walking ---
   // The same run-in (same attacks on the same ticks and tiles, enemies end in the same place) with as few clicks and steps as possible
-  function shorter(W, Q) {
-    const src = Q.open.src[Q.come < 0 ? Q.start : Q.come], old = Q.open.when.get(src)[1], n = old.length, hits = Q.open.pre ? Q.open.pre.seq : [], fix = new Uint8Array(n); fix[0] = fix[n - 1] = 1;
-    for (const { t } of hits) { fix[t] = 1; if (old[t][0] != old[t - 1][0]) fix[t - 1] = 1 } old.forEach((z, t) => { if (z[2]) { fix[t] = fix[t - 1] = 1; if (t + 1 < n) fix[t + 1] = 1 } });
+  // end: the tile to be on at the end, when that is another one than before (already standing where you attack from, instead of stepping away and back)
+  function shorter(W, Q, end = -1) {
+    const was0 = Q.open.src[Q.come < 0 ? Q.start : Q.come], src = end < 0 ? was0 : end, old = Q.open.when.get(was0)[1], n = old.length, hits = Q.open.pre ? Q.open.pre.seq : [], fix = new Uint8Array(n); fix[0] = fix[n - 1] = 1;
+    for (const { t } of hits) fix[t] = 1; old.forEach((z, t) => { if (z[2]) { fix[t] = fix[t - 1] = 1; if (t + 1 < n) fix[t + 1] = 1 } });
     const aim = []; for (let t = n - 1, u = t; t >= 0; t--) { if (fix[t]) u = t; aim[t] = u }
     const act = new Set(hits.map(a => a.t)), step = (c, [q, m, r]) => { const c1 = m < 0 ? c : cross(c, m); return r ? held(c1, q, below(q, ...CFG[c1])[0]) : go(c1, q) };
-    let c = cfg(...firstStep(W.p0, W.s0, W.j0, W.k0)); const c0 = c, price = path => { let v = 0, was = 0; for (let t = 1; t < n; t++) { const d = path[t][0] - path[t - 1][0]; if (d && !act.has(t)) v += 2 + far(path[t][0], path[t - 1][0]) + (d == was ? 0 : 5); was = act.has(t) || path[t][2] ? 0 : d } return v };
+    const c0 = cfg(...firstStep(W.p0, W.s0, W.j0, W.k0)), was = [c0], spots = c => CFG[c].slice(0, 3) + ""; for (let t = 1; t < n; t++) was[t] = step(was[t - 1], old[t]);     // where everyone was on every tick: on your attacks that has to stay the same
+    const price = path => { let v = 0, was = 0; for (let t = 1; t < n; t++) { const d = path[t][0] - path[t - 1][0]; if (d && !act.has(t)) v += 2 + far(path[t][0], path[t - 1][0]) + (d == was ? 0 : 5); was = act.has(t) || path[t][2] ? 0 : d } return v };
     let layer = new Map([[c0 * SPOT + W.p0, { v: 0, d: 0, up: null, z: old[0] }]]);
     for (let t = 1; t < n; t++) {
-      const next = new Map(), goal = old[aim[t]][0], left = 2 * (aim[t] - t);
+      const next = new Map(), goal = end >= 0 && aim[t] == n - 1 ? end : old[aim[t]][0], left = 2 * (aim[t] - t);
       const add = (a, c2, z, d) => { const v = a.v + (d && !act.has(t) ? 2 + far(z[0], a.z[0]) + (d == a.d ? 0 : 5) : 0), k = c2 * SPOT + z[0], b = next.get(k); if (!b || v < b.v) next.set(k, { v, d: act.has(t) || z[2] ? 0 : d, up: a, z }) };
       for (const [key, a] of layer) {
-        const c = Math.floor(key / SPOT), p = key % SPOT;
-        if (fix[t] && (act.has(t) || old[t][2] || old[t - 1][2])) { if (p == old[t - 1][0] || (act.has(t) && old[t][0] == old[t - 1][0] && p == old[t][0])) add(a, step(c, old[t]), old[t], old[t][0] - p); continue }
+        const c = Math.floor(key / SPOT), p = key % SPOT; if (act.has(t - 1) && spots(c) != spots(was[t - 1])) continue;
+        if (act.has(t) && !old[t][2] && !old[t - 1][2] && p == old[t][0]) { add(a, go(c, p), [p, -1], 0); continue }       // already there: attack without a step
+        if (act.has(t) && spots(c) != spots(was[t - 1])) continue;
+        if (fix[t] && (act.has(t) || old[t][2] || old[t - 1][2])) { if (p == old[t - 1][0]) add(a, step(c, old[t]), old[t], old[t][0] - p); continue }
         const [s, j, k] = CFG[c];
         for (const [q, mids] of HOP[p]) { if (far(q, goal) > left) continue; const m = mids && under(mids[0], s, j, k) ? mids[0] : -1, c2 = go(m >= 0 ? cross(c, m) : c, q), [s2, j2, k2] = CFG[c2]; if (!under(q, s2, j2, k2)) add(a, c2, [q, m], q - p) }
       }
@@ -796,7 +801,7 @@ function makeSolver(D, WALL) {
     }
     let best = null; for (const [key, a] of layer) { const [s, j, k] = CFG[Math.floor(key / SPOT)]; if (key % SPOT == src && s == Q.C.s && j == Q.C.j && k == Q.C.k && settled(src, s, j, k) && (!best || a.v < best.v)) best = a }
     if (!best) return null; const path = []; for (let a = best; a; a = a.up) path.unshift(a.z);
-    return price(path) < price(old) && besides(path, hits) ? { src, path } : null;
+    return price(path) < price(old) + (end < 0 ? 0 : 3) && besides(path, hits) ? { src, path } : null;
   }
   // Take out walking that saves no time: a shorter run-in, and standing still between attacks, as long as it costs (almost) nothing
   function tidyUp(W, w) {
@@ -805,6 +810,11 @@ function makeSolver(D, WALL) {
     let Q = read(W, w), v = score(Q), bad = odd(Q);
     const P = polish(W, Q), pv = score(P); if (pv <= v + .01 && odd(P) <= bad + .01) { Q = P; v = pv; bad = odd(P) }
     const limit = v + .05, r = shorter(W, Q); if (r) { const o = Q.open, at = o.when.get(r.src), was = at[1]; at[1] = r.path; o.seen = o.idle = null; const x = score(Q), b = odd(Q); if (x <= limit && b <= bad + .01) { v = x; bad = b } else { at[1] = was; o.seen = o.idle = null } }
+    if (set(Q).come >= 0 && Q.sink < 0 && Q.open.src[Q.come] == Q.come) {       // the click that starts the first attack from just out of range: is standing there already as fast?
+      const o = Q.open, q = Q.start, r2 = shorter(W, Q, q), had = [o.at[q], o.src[q], o.when.get(q)];
+      if (r2) { o.at[q] = o.when.get(Q.come)[0]; o.src[q] = q; o.when.set(q, [o.at[q], r2.path]); o.seen = o.idle = null; const x = score(Q), b = odd(Q);
+        if (x <= limit && b <= bad + .01 && Q.come < 0) { v = x; bad = b } else { o.at[q] = had[0]; o.src[q] = had[1]; if (had[2]) o.when.set(q, had[2]); else o.when.delete(q); o.seen = o.idle = null; set(Q) } }
+    }
     const calm = m => { const R = { ...copy(Q), calm: m }, x = score(R); if (x <= limit && odd(R) <= bad + .01) { Q = R; v = x; return true } return false };
     if (!calm(-1)) for (const al of [W.full, ...states(W.full)]) calm(Q.calm | 1 << al);
     return set(Q);
@@ -855,6 +865,9 @@ function makeSolver(D, WALL) {
       for (const [e, ok] of [["serpent", h.serpent > 0 && seesS(p, pos.serpent)], ["jav", !BEAST && h.jav > 0 && seesJ(p, pos.jav)], ["jav2", h.jav2 > 0 && seesJ(p, pos.jav2)]]) if (ok && t >= 2 && t >= due[e]) {
         due[e] = t + 5; let kind = e != "serpent" ? "ranged" : "magic"; if (e != "serpent" && ++shots[e] % 5 == 0) { kind = "sky"; sky.set(t + 6, p) } foes.push([e, kind]);
       }
+      if (a) {                                              // is this attack really possible from here, with everyone where they are now?
+        let ok = false; from(p, a.al & 2 ? pos.serpent : NONE, a.al & 1 ? pos.jav : NONE, a.al & 16 ? pos.jav2 : NONE, a.al, (kind, sp, thr, w, r, key) => { ok = ok || key == a.e.key }); if (!ok) trouble.push("moved");
+      }
       const act = t == 0 ? { weapon: "Tumeken's shadow", hits: ["berserker"], how: "line", speed: 5 } : a ? { weapon: GUN[a.e.kind], hits: a.hits.filter(x => a.al & BIT[x]).map(x => IDS[x]), how: { ven: "bounce", thrust: "chain", scythe: "arc", dinh: "area" }[a.e.kind] || "line", speed: a.e.speed } : null;
       const splats = []; for (const s of land[t]) { h[s[0]] -= s[1]; splats.push(s) }
       ticks.push(shot(t, act, foes, splats, note, run, red));
@@ -895,7 +908,9 @@ function makeSolver(D, WALL) {
     const typical = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0], avg = big[0][2].map((_, k) => big.reduce((s, g) => s + g[2][k], 0) / big.length);
     const usual = big.filter(g => g[1] == typical).map(g => [g[2].reduce((s, v, k) => s + Math.abs(v - avg[k]), 0), g[0]]).sort((a, b) => a[0] - b[0]);
     let pick = null; for (const [, i] of usual.slice(0, 40)) { const r = played(W, Q, 200000 + i); if (!pick) pick = r; if (!r.trouble.length) { pick = r; break } }
-    ends.sort((a, b) => a - b); const pc = q => +(ends[Math.floor(q * n)] * .6).toFixed(1), fast = played(W, Q, 200000 + lowAt);
+    ends.sort((a, b) => a - b); const pc = q => +(ends[Math.floor(q * n)] * .6).toFixed(1), clean = i => !played(W, Q, 200000 + i).trouble.length;
+    for (let i = lowAt, k = 0; i < n && k < 60; i++) if (one(W, Q, 200000 + i) == low) { k++; if (clean(i)) { lowAt = i; break } }      // an equally fast run where every tick can really be played
+    const fast = played(W, Q, 200000 + lowAt);
     const steps = [...seen.values()].filter(z => z.runs > m * .08).map(z => ({ st: z.st, al: z.al, kind: z.e.kind, key: z.e.key, thr: z.e.thr, hits: z.e.order, share: z.runs / m, times: z.n / z.runs, drag: z.ran / z.n > .3, red: z.sank / z.n > .15, tick: z.tick / z.runs, tile: z.e.any ? null : (q => q < 0 ? null : [X(q), Y(q)])(+Object.keys(z.tiles).sort((a, b) => z.tiles[b] - z.tiles[a])[0]) })).sort((a, b) => a.tick - b.tick);
     for (const z of steps) if ((z.st + "").startsWith("pre")) { const x = pick.ticks.find(x => x.t == Math.round(z.tick)); z.tile = x.you; z.drag = x.drag; const y = pick.ticks.find(y => y.t == x.t - 1); z.red = !!(y && y.red) }
     const most = o => Object.keys(o).sort((a, b) => o[b] - o[a])[0];
@@ -1006,7 +1021,7 @@ function where(p,pl){if(!p)return"from where you stand";const out=[],s=pl.serpen
   return out[0]?"from "+out[0]+" ("+p[0]+","+p[1]+")":"from tile "+p}
 function stacked(pl){const s=pl.serpent,o=[];for(const k of ["jav","jav2"])if(s&&pl[k]&&G.inBox(T(s),T(pl[k])))o.push("the serpent and "+(k=="jav"?"the jav":"the second jav"));if(pl.jav&&pl.jav2&&Math.max(Math.abs(pl.jav[0]-pl.jav2[0]),Math.abs(pl.jav[1]-pl.jav2[1]))<3)o.push("the two javs");return o.join(", and ")}
 const HAVE={charge:"Death Charge",surge:"surge potion"};
-function kitText(r){if(!r.energy&&!r.charge&&!r.surge)return"";const l=[r.energy+"% spec energy"];if(r.charge)l.push("Death Charge"+(r.charge>1?" (2 kills)":""));if(r.surge)l.push("a surge potion");
+function kitText(r){if(!r.energy&&!r.charge&&!r.surge)return"";const l=[r.energy+"% spec energy"];if(r.charge)l.push("Death Charge");if(r.surge)l.push("a surge potion");
   const idle=["charge","surge"].filter(k=>r[k]&&!r.steps.some(z=>z.tool==k)).map(k=>HAVE[k]);return"With "+l.join(", ").replace(/, ([^,]*)$/," and $1")+". "+(!r.specs?"That is not enough for a spec. ":idle.length?"Save your "+idle.join(" and your ")+": it doesn't give an extra spec here. ":"")}
 function toolStep(z){const n=Math.round(z.tick),spec={claw:"claw spec",dinh:"Dinh's spec"}[z.after];return[z.fixed?"Tick "+n:spec?"Right after your "+spec+" (around tick "+n+")":"Around tick "+n,z.tool=="surge"?"Drink a dose of surge potion":"Cast Death Charge",(z.tool=="surge"?"+25% energy, for the next spec":r2(run.solve.charge))+(z.share<.5?", needed in "+Math.round(z.share*100)+"% of runs":"")]}
 const r2=n=>n>1?"+15% energy for each of your next 2 kills":"+15% energy when you kill the next one";
@@ -1029,7 +1044,7 @@ function wrong(){const y=spawn.you,one=BIG.some(k=>spawn[k]);if(!y)return"Click 
   if(G.BAD[T(y)])return"You can't stand on that tile.";
   for(const k of BIG)if(spawn[k]&&shut(spawn[k]))return"The "+SAY[k]+" can't spawn there: that spawn is within "+BLOCK+" tiles of you.";
   return""}
-const flag=()=>{const d=Math.max(Math.abs(spawn.you[0]-17),Math.abs(spawn.you[1]-16));const k=kit();return d>10||!G.sees(T(spawn.you),T([17,16]),34)?"Careful: from this tile the shadow may not reach the melee frem in the centre.":(k.energy||k.charge||k.surge)&&!most(k)?"This is not enough energy for a spec, so the order will have none.":""};
+const flag=()=>{const k=kit();return(k.energy||k.charge||k.surge)&&!most(k)?"This is not enough energy for a spec, so the order will have none.":""};
 const tell=(x,c)=>{const e=$("state");e.textContent=x;e.className=c||"";};
 function drawSetup(){marks.replaceChildren();fx.replaceChildren();map.classList.remove("go");map.setAttribute("viewBox","0 0 34 34");
   for(const p of SPAWNS){const no=shut(p);el("rect",{x:p[0]+.08,y:p[1]-1.92,width:2.84,height:2.84,fill:no?"#d01010":"#777","fill-opacity":no?.13:.22,stroke:no?"#d01010":"#777","stroke-width":.08,"stroke-dasharray":".3 .2"},marks);
@@ -1097,8 +1112,8 @@ function open(runs){const had=ALL.findIndex(r=>r.name==runs[0].name&&r.solve&&JS
 
 // --- saved solves: kept in this browser, and in a file if you save one
 // VERSION: raise it when a change in the solver gives other results, then older saves are marked as old
-const VERSION=3+"."+(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES));
-const armText=a=>(most(a)?a.energy+"%"+(a.charge?" + Death Charge"+(a.charge>1?" (2 kills)":""):"")+(a.surge?" + surge pot":"")+(a.with.claw&&a.with.dinh?"":a.with.claw?", claws":", Dinh's"):"no spec");
+const VERSION=5+"."+(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES));
+const armText=a=>(most(a)?a.energy+"%"+(a.charge?" + Death Charge":"")+(a.surge?" + surge pot":"")+(a.with.claw&&a.with.dinh?"":a.with.claw?", claws":", Dinh's"):"no spec");
 const keyOf=(w,at,a)=>["wave "+w,"you "+at.you,"serpent "+at.serpent,...[at.jav,at.jav2].filter(Boolean).map(p=>p.map(v=>(""+v).padStart(2,"0"))+"").sort(),armText(a)].join(" | ");   // two javs the other way round is the same spawn
 const saved=new Map(),RUNS=new Map();let db=null,lasting=true;
 const ask=q=>new Promise((a,b)=>{q.onsuccess=()=>a(q.result);q.onerror=()=>b(q.error)});
