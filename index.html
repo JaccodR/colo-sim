@@ -44,7 +44,7 @@ button:focus-visible,select:focus-visible,.c:focus-visible{outline:3px solid #ff
 <header><h1 id="name"></h1><p id="about"></p></header>
 <section id="setup" hidden><div class="row" id="waves"><button data-wave="1">Wave 1: serpent</button><button data-wave="2">Wave 2: one jav</button><button data-wave="3">Wave 3: two javs</button><button data-wave="4">Wave 4: manticore</button></div><p id="help"></p>
 <div class="row"><button data-piece="you"><i style="background:#ff3b30">Y</i><span></span></button><button data-piece="serpent"><i style="background:#22e6f2">S</i><span></span></button><button data-piece="jav"><i style="background:#6fff4d">J</i><span></span></button><button data-piece="jav2"><i style="background:#ffe14d">J2</i><span></span></button>
-<label id="energy">Spec energy <input type="number" min="0" max="100" step="5" value="0" inputmode="numeric" aria-label="Spec energy at the start of the wave, 0 to 100">%</label><label id="charge">Death Charge <select aria-label="Death Charge available"><option value="0">not available</option><option value="2">available</option></select></label><label id="surge"><input type="checkbox"> Surge pot available</label><label id="with" hidden>with <select aria-label="Spec weapons"><option value="cd">claws or Dinh's</option><option value="c">claws only</option><option value="d">Dinh's only</option></select></label><button id="solve">Solve</button><button id="again" hidden>Solve again</button><button id="all"></button><button id="cancel">Cancel</button></div><p id="state" aria-live="polite"></p><progress id="bar" max="1" value="0" hidden></progress>
+<label id="energy">Spec energy <input type="number" min="0" max="100" step="5" value="0" inputmode="numeric" aria-label="Spec energy at the start of the wave, 0 to 100">%</label><label id="charge">Death Charge <select aria-label="Death Charge available"><option value="0">not available</option><option value="2">available</option></select></label><label id="surge"><input type="checkbox"> Surge pot available</label><label id="safe">Avoid damage <select aria-label="Avoid damage"><option value="0">no</option><option value="1">yes</option></select></label><label id="with" hidden>with <select aria-label="Spec weapons"><option value="cd">claws or Dinh's</option><option value="c">claws only</option><option value="d">Dinh's only</option></select></label><button id="solve">Solve</button><button id="again" hidden>Solve again</button><button id="all"></button><button id="cancel">Cancel</button></div><p id="state" aria-live="polite"></p><progress id="bar" max="1" value="0" hidden></progress>
 <details id="saved"><summary id="savedsum">Saved solves</summary><p id="lost" class="warn">This window can't keep saves after you close it. Save them to a file.</p><div class="row"><label><input type="checkbox" id="every"> Show every wave and starting tile</label><button id="export">Save to a file</button><button id="import">Add from a file</button><button id="old" hidden>Remove old ones</button><input type="file" id="file" accept=".json,application/json" hidden></div><div class="scroll"><table id="list"></table></div></details></section>
 <div id="top"><svg id="map" role="img" aria-label="Arena map with the position of everyone on this tick"></svg>
 <section><div id="now"><span id="tick"></span><span id="time"></span></div><div id="say" aria-live="polite"></div><div id="bars"></div>
@@ -65,7 +65,8 @@ button:focus-visible,select:focus-visible,.c:focus-visible{outline:3px solid #ff
 <li>Walking, line of sight and enemy attack ticks follow the rules of the Colosseum line of sight tool. The solver lets the big enemies stop once all of them see you. It can run over one of them so the other walks into it (stacking), and attack on the way whenever the weapon is ready. Only the exact tile you run over goes invisible, until its owner moves. The game picks which tile a run goes over. It never ends a tick under an enemy: getting out again takes a red X from a dropped item.</li>
 <li>The frems stay on your north (melee), east (mage) and west (range) tile, and stack on enemies standing there. Only their first run from the centre is a guess. Their attacks are not shown.</li>
 <li>Why the ascension crossbow shows up: with nothing next to the target to bounce to, the venator bow does about 4.4 damage a tick on the serpent and the crossbow 7.4. With bounces the venator bow does about 10.</li>
-<li>Wave 4: the manticore has 250 HP and 250 Defence, no melee defence bonus and 25 against ranged (Wiki DPS calculator data). It charges for 10 ticks from when it first sees you, then throws 3 orbs on 3 ticks in a row, every 10 ticks: mage and ranged in either order, then melee. That it walks like a jav, and that the wave ends 3 ticks after it dies, is assumed. Prayer switches are not planned for you.</li>
+<li>Wave 4: the manticore has 250 HP and 250 Defence, no melee defence bonus and 25 against ranged (Wiki DPS calculator data). It charges for 10 ticks from when it first sees you, then throws 3 orbs on 3 ticks in a row, every 10 ticks: mage and ranged in either order, then melee. That it walks like a jav, and that the wave ends 3 ticks after it dies, is assumed. The first orb shows 5 ticks after it first sees you and the second a tick later (measured by an open source remake in 33 charges from recordings of the live game), so you always know the order before it throws.</li>
+<li>Avoid damage looks for an order where the serpent never hits on the same tick as a jav or a manticore orb, because you can't pray against both. Only a hit on tick 2 may do that: then the enemy already saw you when it spawned, so you can't avoid it. It counts one such hit as bad as 6 ticks (3.6s), and treats both first orbs of the manticore as bad because you don't know the order when you run in. Assumed: your prayer counts on the tick they attack. The frems' hits are not counted, and the sky javelin is something you walk away from. Standing under an enemy for a tick (red X) delays its attack by a tick, which is used on the way in when it helps.</li>
 <li>A jaguar warrior joins at 40 seconds if anything is still alive, in wave 4 with another serpent (OSRS Wiki). That is not in the simulation, so the times of longer runs are the time to kill the serpent, the javs and the frems only.</li>
 <li>Which of two javs moves first is a guess: jav, then jav 2.</li>
 <li>It may still wait 1 or 2 ticks when stacking sooner is faster on average than one more hit.</li>
@@ -216,6 +217,9 @@ function makeSolver(D, WALL) {
   // ENERGY: what you start with, CHARGE: kills that Death Charge pays for (0 = you don't have it), SURGE: a surge potion is ready,
   // SPECS: the most specs of 50 that can give, WITH: which weapons
   let ENERGY = 0, CHARGE = 0, SURGE = 0;
+  // SAFE: avoid hits you can't pray against: the serpent (magic) on the same tick as a jav (ranged) or a manticore orb of another style.
+  // Only a hit on tick 2 (FREE) is free: the first tick anyone can attack, so that enemy already saw you when it spawned. The sky javelin is no such hit (you step off the tile). Each hit that is left costs as much as HURT ticks.
+  let SAFE = false, hurt = 0, goneS = 999, lane = null; const HURT = 6, FREE = 2;
   let ids = 0, QUICK = false, SPECS = 0, WITH = { claw: true, dinh: true };
   const isSpec = kind => kind == "claw" || kind == "dinh";
   const NAME = ["archer", "seer", "serpent", "jav", "javB"], isJav = t => t > 2;
@@ -283,7 +287,7 @@ function makeSolver(D, WALL) {
     };
     // the tile from where an attack click brings you to q and hits a tick sooner than walking there first, or -1
     C.box = t => t == S ? [s, 1] : t == J ? [j, 3] : [k, 3];
-    const vias = new Map();
+    const vias = new Map(), dips = new Map();
     C.via = (e, q, pos, al) => {
       if (!DRAG || e.any || e.thr < S || pos == q) return -1;
       const key = (((e.id * SPOT + q) * SPOT + pos) * 32) + (al & BIGS); let r = vias.get(key); if (r != undefined) return r; r = -1;
@@ -293,6 +297,13 @@ function makeSolver(D, WALL) {
         for (const z of cellsOf(b, n)) { const u = below(z, S0, J0, K0); if (u.length != 1 || u[0] != e.thr || C.walk(z, al)[pos] > 2 * most) continue; const l = lands(e.kind, z, b, n);
           if (l && l[1] == q && (e.thr == S || seesS(z, S0)) && (e.thr == J || seesJ(z, J0)) && (e.thr == K || seesJ(z, K0)) && (l[0] < 0 || below(l[0], S0, J0, K0).every(x => x == e.thr))) { r = z; break } } }
       vias.set(key, r); return r;
+    };
+    C.dip = (e, pos, al, moves) => {                        // [tile under the enemy, tile the attack click drags you to], reached in so many ticks, or null
+      const key = ((e.id * SPOT + pos) * 8 + Math.min(7, moves)) * 32 + (al & BIGS); let r = dips.get(key); if (r !== undefined) return r; r = null;
+      const [b, n] = C.box(e.thr), S0 = al & 2 ? s : NONE, J0 = al & 1 ? j : NONE, K0 = al & 16 ? k : NONE; let best = 99;
+      if (moves > 0) for (const z of cellsOf(b, n)) { const u = below(z, S0, J0, K0), d = C.walk(z, al)[pos]; if (u.length != 1 || u[0] != e.thr || d > 2 * moves || d >= best) continue; const l = lands(e.kind, z, b, n);
+        if (l && e.tiles.includes(l[1]) && (e.thr == S || seesS(z, S0)) && (e.thr == J || seesJ(z, J0)) && (e.thr == K || seesJ(z, K0)) && (l[0] < 0 || below(l[0], S0, J0, K0).every(x => x == e.thr))) { best = d; r = [z, l[1]] } }
+      dips.set(key, r); return r;
     };
     C.spot = (e, pos, al, free, hub, calm) => {              // where to stand: no lost ticks first, then close to the main tile, or (calm) as few steps as possible
       const key = (((e.id * SPOT + pos) * 6 + free) * SPOT + hub) * 2 + (calm ? 1 : 0); let r = C.spots.get(key); if (r != undefined) return r;
@@ -436,7 +447,7 @@ function makeSolver(D, WALL) {
   const drop = (P, v) => { if (P.C) for (const d of P.C.dist.values()) if (OLD8.length < 400) OLD8.push(d); P.C = null; for (const o of P.open.values()) { if (o.at) { OLD8.push(o.at); OLD32.push(o.src) } o.at = o.src = null } return v };     // a browser page may use about 4 GB in total, so forget what can be worked out again
   function arrive(P, o) {
       const at = new8(), src = new32(); for (const [p, w] of o.when) { at[p] = w[0]; src[p] = p }
-      for (let t = 1; t < 45; t++) for (let p = 0; p < SPOT; p++) if (at[p] == t) for (const q of RUN[p]) if (at[q] > t + 1 && settled(q, P.s, P.j, P.k)) { at[q] = t + 1; src[q] = src[p] }
+      for (let t = 1; t < 45; t++) for (let p = 0; p < SPOT; p++) if (at[p] == t) for (const q of RUN[p]) if ((at[q] > t + 1 || (SAFE && at[q] > t - 6 && src[q] != src[p] && laneOf(P.W, o, src[p]).risk < laneOf(P.W, o, src[q]).risk)) && settled(q, P.s, P.j, P.k)) { at[q] = t + 1; src[q] = src[p] }
       o.at = at; o.src = src;
   }
   const opening = (P, [k, seq, ways]) => {
@@ -480,33 +491,36 @@ function makeSolver(D, WALL) {
     return { s: P.s, j: P.j, k: P.k, opens: [...all.values()], better: Math.max(...two.map(r => r.better)), states: two.map(r => r.states), full: two.some(r => r.full) };
   }
   function drag(W, P, wt, red = RED, most = 0, slack = LOST) {        // most: specs you may use on the way, slack: how many ticks an attack may be late
-    const old = [...P.open.values()].map(o => { const at = Math.min(...o.ways.map(w => w[1])); return [Math.max(at, o.pre ? o.pre.ready : 5) - (o.pre ? gain(o.pre.seq.map(a => a.e), wt) : 0), at] }), had = Math.min(...old.map(o => o[0]));
+    const old = [...P.open.values()].map(o => { const at = Math.min(...o.ways.map(w => w[1])); return [Math.max(at, o.pre ? o.pre.ready : 5) - (o.pre ? gain(o.pre.seq.map(a => a.e), wt) : 0) + (SAFE && o.ways.every(w => laneOf(W, o, w[0]).risk > 1) ? 2 * HURT : 0), at] }), had = Math.min(...old.map(o => o[0]));
     const T1 = Math.min(23, Math.min(...old.map(o => o[1])) + LATER), gs = P.s, gj = P.j, gk = P.k;
-    if (!REC) REC = { par: new Int32Array(ROOM), cfg: new Int32Array(ROOM), hit: new Int32Array(ROOM), tile: new Int16Array(ROOM), mid: new Int16Array(ROOM), sunk: new Int32Array(ROOM) };
-    const { par, cfg: at, hit, tile, mid, sunk } = REC, atk = [{ prev: -1, e: null, t: 0, ready: 5, got: [0, 0, 0, 0, 0], worth: 0, used: 0 }], known = new Map(), ends = new Map(); let n = 0;
+    if (!REC) REC = { par: new Int32Array(ROOM), cfg: new Int32Array(ROOM), hit: new Int32Array(ROOM), tile: new Int16Array(ROOM), mid: new Int16Array(ROOM), sunk: new Int32Array(ROOM), beat: new Int16Array(ROOM) };
+    const { par, cfg: at, hit, tile, mid, sunk, beat } = REC, atk = [{ prev: -1, e: null, t: 0, ready: 5, got: [0, 0, 0, 0, 0], worth: 0, used: 0 }], known = new Map(), ends = new Map(); let n = 0;
     const strike = (prev, e, t) => {
       const k = prev + "|" + e.id + "|" + t; let i = known.get(k); if (i != undefined) return i;
       const got = atk[prev].got.slice(); for (const w of e.ways) w.at.forEach((x, i) => got[x] += w.p * w.t[i].mean);
       atk.push({ prev, e, t, ready: t + e.speed, got, used: atk[prev].used + (e.spec ? 1 : 0), worth: got.reduce((v, d, x) => v + wt[x] * Math.min(d, HP[x]), 0) / 11 - COST * (atk[prev].used + (e.spec ? 1 : 0)) }); known.set(k, i = atk.length - 1); return i;
     };
+    // beat: ticks until the serpent, jav 1 and jav 2 can attack again, 4 bits each (manticore: until its next 3 orbs, 15 = it has not seen you)
+    const beats = (from, c, q, t) => { const w = from < 0 ? (BEAST ? 240 : 0) : beat[from], [s, j, k] = CFG[c]; let v = 0; for (let i = 0; i < 3; i++) { let d = w >> 4 * i & 15; const b = i ? i == 1 ? j : k : s, big = BEAST && i; if (d && d < 15) d--; if (t >= 2 && b != NONE && (d == 0 || d == 15) && (i ? seesJ(q, b) : seesS(q, b))) d = big ? 10 : 5; v |= d << 4 * i } return v };
+    const clash = v => { const a = v & 15, b = v >> 4 & 15, c = v >> 8 & 15; if (gs == NONE || !a) return 0; if (BEAST) return b && b < 15 && (a - b + 15) % 5 < 3 ? 1 : 0; return (gj != NONE && a == b) || (gk != NONE && a == c) ? 1 : 0 };
     let seen = new Map(), layer = [], done = false; const stack = laps(gs, gj, gk);
     const put = (c, q, m, from, a, t, z = 0) => {             // z: the tick before you were under an enemy, 1 + (tile you ran over + 1) + 1157 * tile
-      const [s, j, k] = CFG[c]; if (under(q, s, j, k) || (gs != NONE && far(s, gs) > T1 - t) || (gj != NONE && far(j, gj) > T1 - t) || (gk != NONE && far(k, gk) > T1 - t)) return;
+      const [s, j, k] = CFG[c]; if (under(q, s, j, k) || (gs != NONE && far(s, gs) > T1 - t) || (gj != NONE && far(j, gj) > T1 - t) || (gk != NONE && far(k, gk) > T1 - t)) return; const bt = SAFE ? beats(from, c, q, t) : 0, bad = SAFE ? clash(bt) : 0;
       if (s == gs && j == gj && k == gk && settled(q, s, j, k) && t >= 4) {
-        const v = Math.max(t + 1, atk[a].ready) - atk[a].worth; let g = ends.get(a); if (!g) ends.set(a, g = { v, a, in: new Map() }); if (v < g.v) g.v = v;
-        if (!g.in.has(q)) g.in.set(q, [t + 1, from, m, z]); return;
+        const v = Math.max(t + 1, atk[a].ready) - atk[a].worth + bad * 2 * HURT; let g = ends.get(a); if (!g) ends.set(a, g = { v, a, in: new Map() }); if (v < g.v) g.v = v;
+        const had = g.in.get(q); if (!had || (had[4] && !bad)) g.in.set(q, [t + 1, from, m, z, bad]); return;
       }
-      const key = (c * SPOT + q) * 6 + Math.max(0, Math.min(5, atk[a].ready - t)), i = seen.get(key);
-      if (i != undefined) { if (atk[hit[i]].worth >= atk[a].worth) return; par[i] = from; hit[i] = a; mid[i] = m; sunk[i] = z; return }
-      if (n >= ROOM) { done = true; return } par[n] = from; at[n] = c; hit[n] = a; tile[n] = q; mid[n] = m; sunk[n] = z; seen.set(key, n); layer.push(n++);
+      const key = (c * SPOT + q) * 6 + Math.max(0, Math.min(5, atk[a].ready - t)) + bad * 6 * SPOT * 4e6, i = seen.get(key);
+      if (i != undefined) { if (atk[hit[i]].worth >= atk[a].worth) return; par[i] = from; hit[i] = a; mid[i] = m; sunk[i] = z; beat[i] = bt; return }
+      if (n >= ROOM) { done = true; return } par[n] = from; at[n] = c; hit[n] = a; tile[n] = q; mid[n] = m; sunk[n] = z; beat[n] = bt; seen.set(key, n); layer.push(n++);
     };
     put(cfg(...firstStep(W.p0, W.s0, W.j0, W.k0)), W.p0, -1, -1, 0, 0);
     let soon = [];
     for (let t = 1; t <= T1 && !done; t++) {
       let now = layer; const base = n - now.length;
       if (now.length > BEAM) {                               // keep the walks with most damage that are closest to the goal, and close up the room of the others
-        const score = i => { const [s, j, k] = CFG[at[i]], a = atk[hit[i]]; return a.worth - Math.max(gs == NONE ? 0 : far(s, gs), gj == NONE ? 0 : far(j, gj), gk == NONE ? 0 : far(k, gk)) - Math.max(0, a.ready - t) }, v = Float64Array.from(now, score), cut = v.slice().sort()[now.length - BEAM], keep = []; let k = base;
-        now.forEach((i, x) => { if (v[x] < cut || k - base >= BEAM * 1.2) return; par[k] = par[i]; at[k] = at[i]; hit[k] = hit[i]; tile[k] = tile[i]; mid[k] = mid[i]; sunk[k] = sunk[i]; keep.push(k++) }); now = keep; n = k;
+        const score = i => { const [s, j, k] = CFG[at[i]], a = atk[hit[i]]; return a.worth - Math.max(gs == NONE ? 0 : far(s, gs), gj == NONE ? 0 : far(j, gj), gk == NONE ? 0 : far(k, gk)) - Math.max(0, a.ready - t) - (SAFE ? clash(beat[i]) * HURT : 0) }, v = Float64Array.from(now, score), cut = v.slice().sort()[now.length - BEAM], keep = []; let k = base;
+        now.forEach((i, x) => { if (v[x] < cut || k - base >= BEAM * 1.2) return; par[k] = par[i]; at[k] = at[i]; hit[k] = hit[i]; tile[k] = tile[i]; mid[k] = mid[i]; sunk[k] = sunk[i]; beat[k] = beat[i]; keep.push(k++) }); now = keep; n = k;
       }
       layer = []; seen = new Map(); const due = soon; soon = []; for (const x of due) put(...x);
       for (const i of now) {
@@ -586,7 +600,7 @@ function makeSolver(D, WALL) {
     const al = log && ((hp[0] > 0) * 8 | (hp[1] > 0) * 4 | (hp[2] > 0) * 2 | (hp[3] > 0) | (hp[4] > 0) * 16);
     let w = e.ways[0]; if (e.ways.length > 1) { let q = rnd() / 4294967296, i = 0; while (i < e.ways.length - 1 && (q -= e.ways[i].p) >= 0) i++; w = e.ways[i] }
     const out = log && [], drop = (lag, x, d, thrall) => {
-      if (!hp[x]) return; if (d > hp[x]) d = hp[x]; hp[x] -= d; if (!hp[x]) { if (x > 2) gone[x - 3] = t + 1 + lag; if (!thrall) KILL[kills++] = t + 1 + lag } if (out) out.push([t + 1 + lag, x, d, thrall]);
+      if (!hp[x]) return; if (d > hp[x]) d = hp[x]; hp[x] -= d; if (!hp[x]) { if (x > 2) gone[x - 3] = t + 1 + lag; else if (x == S) goneS = t + 1 + lag; if (!thrall) KILL[kills++] = t + 1 + lag } if (out) out.push([t + 1 + lag, x, d, thrall]);
       if (!(hp[0] | hp[1] | hp[2] | hp[3] | hp[4])) over = 3 + t + lag + END[x];
     };
     let i = 0, th = t < 6 ? 6 - t : (4 - (t - 6) % 4) % 4;
@@ -600,19 +614,19 @@ function makeSolver(D, WALL) {
   function first(Q) {                                       // tile and tick of the first attack once they have stopped
     const e = Q.first, at = Q.open.at, ok = Q.open.pre ? Q.open.pre.ready : 5, home = Q.C.walk(Q.hub, BIGS); let best = 1e9, r = -1;
     Q.come = Q.sink = -1;                                   // come: the tile you click from; sink: or the tile under it you run to from there, and then click
-    for (const q of e.tiles) { const v = Math.max(at[q], ok) * 1e4 + home[q] * 10; if (at[q] < 99 && v < best) { best = v; r = q } }
+    for (const q of e.tiles) { if (at[q] == 99) continue; const v = Math.max(at[q], ok) * 1e4 + home[q] * 10 + danger(Q.P, Q.open, q); if (v < best) { best = v; r = q } }
     if (DRAG && best > ok * 1e4 + 9999 && !e.any && e.thr >= S) { const [b, n] = Q.C.box(e.thr), C = Q.C;
-      for (const q of e.tiles) for (const z of RUN[q]) if (z != q && at[z] < 99) { const v = Math.max(at[z], ok) * 1e4 + home[q] * 10; if (v >= best) continue; const l = lands(e.kind, z, b, n); if (l && l[1] == q && !(l[0] >= 0 && under(l[0], C.s, C.j, C.k))) { best = v; r = q; Q.come = z } }
+      for (const q of e.tiles) for (const z of RUN[q]) if (z != q && at[z] < 99) { const v = Math.max(at[z], ok) * 1e4 + home[q] * 10 + danger(Q.P, Q.open, z); if (v >= best) continue; const l = lands(e.kind, z, b, n); if (l && l[1] == q && !(l[0] >= 0 && under(l[0], C.s, C.j, C.k))) { best = v; r = q; Q.come = z } }
       if (RED && best > (ok + 1) * 1e4) for (const z of cellsOf(b, n)) { const u = below(z, C.s, C.j, C.k); if (u.length != 1 || u[0] != e.thr) continue; const l = lands(e.kind, z, b, n);
         if (!l || !e.tiles.includes(l[1]) || (l[0] >= 0 && below(l[0], C.s, C.j, C.k).some(x => x != e.thr)) || !((e.thr == S || seesS(z, C.s)) && (e.thr == J || seesJ(z, C.j)) && (e.thr == K || seesJ(z, C.k)))) continue; const d = C.walk(z, Q.full & BIGS);
-        for (const w of RUN[z]) if (at[w] < 99 && d[w] <= 2) { const v = Math.max(at[w] + 1, ok) * 1e4 + home[l[1]] * 10; if (v < best) { best = v; r = l[1]; Q.come = w; Q.sink = z } } } }
+        for (const w of RUN[z]) if (at[w] < 99 && d[w] <= 2) { const v = Math.max(at[w] + 1, ok) * 1e4 + home[l[1]] * 10 + (SAFE ? laneOf(Q.P.W, Q.open, Q.open.src[w], [z, Math.max(at[w], Q.open.pre ? Q.open.pre.ready - 1 : 4)]).risk * HURT * 1e4 : 0); if (v < best) { best = v; r = l[1]; Q.come = w; Q.sink = z } } } }
     return r;
   }
   // walk round a jav that is as good as dead until it really is
   const round = (C, q, al, pos, one, two) => { const w = al | (one && C.j != NONE ? 1 : 0) | (two && C.k != NONE ? 16 : 0); if (w != al) { const d = C.walk(q, w); if (d[pos] < 90) return d } return C.walk(q, al) };
   function one(W, Q, seed, log) {
     r0 = Math.imul(seed + 1, 0x9E3779B1) | 0; rnd();
-    const C = Q.C, full = W.full; hp[0] = hp[1] = 50; hp[2] = W.s0 == NONE ? 0 : 125; hp[3] = W.j0 == NONE ? 0 : HP[J]; hp[4] = W.k0 == NONE ? 0 : 220; over = 0; spent.fill(0); gone[0] = gone[1] = 999; const javs = W.k0 == NONE ? 1 : 2; const arm = s => { for (let i = 0; i < 2; i++) { LAND[i] = BEAST ? 999 : s[i] + 26; TILE[i] = -1 } }; arm(Q.sky);
+    const C = Q.C, full = W.full; hp[0] = hp[1] = 50; hp[2] = W.s0 == NONE ? 0 : 125; hp[3] = W.j0 == NONE ? 0 : HP[J]; hp[4] = W.k0 == NONE ? 0 : 220; over = 0; spent.fill(0); gone[0] = gone[1] = goneS = 999; lane = null; const javs = W.k0 == NONE ? 1 : 2; const arm = s => { for (let i = 0; i < 2; i++) { LAND[i] = BEAST ? 999 : s[i] + 26; TILE[i] = -1 } }; arm(Q.sky);
     let pos = -1, last = 0, tick = 5, free = 5, star = 0, k = 0, n = 0, was = W.full;
     const pre = Q.open.pre, lull = SPECS ? idle(Q) : null; let li = 0; if (SPECS) begin(W, Q); else kills = 0;
     if (pre) { for (const a of pre.seq) { if (SPECS) { while (li < lull.ticks.length && lull.ticks[li] < a.t) slot(lull.ticks[li++]); credit(a.t); if (a.e.spec) { if (en < 50) return 999; en -= 50 } } fire(a.e, a.t, log, -1); last = a.t } tick = pre.ready }
@@ -622,22 +636,73 @@ function makeSolver(D, WALL) {
       const al = (hp[0] > 0) * 8 | (hp[1] > 0) * 4 | (hp[2] > 0) * 2 | (hp[3] > 0) | (hp[4] > 0) * 16;
       seenAl[al]++; hitAl |= 1 << al; let sink = -1, e = al == full ? (k == 0 ? Q.first : k == 1 ? Q.second : Q.rule[al]) : (al != was && Q.turn[al]) || Q.rule[al] || (Q.rule[al] = C.get(al)[0]); was = al;
       if (SPECS) { credit(tick); const sp = en >= 50 && k && Q.spec && Q.spec[al]; if (sp && k >= sp.k && spent[al] < sp.n) { e = sp.e; spent[al]++ } if (e.spec) { if (en >= 50) en -= 50; else e = Q.rule[al] } } let t = tick + (star && !e.ranged ? 1 : 0), q, via = -1, ride = 0;
-      if (k == 0) { if (al == full && e == Q.first) { q = Q.start; via = Q.come; sink = Q.sink } else { const ai = al == full ? 0 : al, z = Q.alt[ai] || (Q.alt[ai] = (R => { R.start = first(R); return [R.start, R.start < 0 ? [999, 999] : seen(R), R.come, R.sink] })({ ...Q, first: e })); q = z[0]; via = z[2]; sink = z[3]; arm(z[1]) } if (q < 0) return 999; t = Math.max(t, Q.open.at[via < 0 ? q : via] + (sink >= 0 ? 1 : 0)) }
+      if (k == 0) { if (al == full && e == Q.first) { lane = Q.lane; q = Q.start; via = Q.come; sink = Q.sink } else { const ai = al == full ? 0 : al, z = Q.alt[ai] || (Q.alt[ai] = (R => { R.start = first(R); return [R.start, R.start < 0 ? [999, 999] : seen(R), R.come, R.sink, SAFE && R.start >= 0 ? lanes(R) : null] })({ ...Q, first: e })); q = z[0]; via = z[2]; sink = z[3]; lane = z[4]; arm(z[1]) } if (q < 0) return 999; t = Math.max(t, Q.open.at[via < 0 ? q : via] + (sink >= 0 ? 1 : 0)) }
       else { q = C.spot(e, pos, al, free, Q.hub, Q.calm >> al & 1); if (q < 0) return 999; const dd = round(C, q, al, pos, gone[0] > last + 1, gone[1] > last + 1); ride = (dd[pos] + 1 >> 1) + 1;
-        if (last + ride > t && dd == C.walk(q, al) && (via = C.via(e, q, pos, al)) >= 0) ride--; t = Math.max(t, last + ride) }
+        if (last + ride > t && dd == C.walk(q, al) && (via = C.via(e, q, pos, al)) >= 0) ride--; t = Math.max(t, last + ride);
+        const z = SAFE && lane && lane.end ? trick(C, e, pos, al, last, t) : null; if (z) { t = z[0]; via = z[1]; q = z[2]; ride = (C.walk(via, al)[pos] + 1 >> 1) + 1 } }
       for (let i = 0; i < javs; i++) if (LAND[i] < 900) {      // every 5th javelin lands 6 ticks later on the tile you stood on: never be there
         const L = LAND[i];
         if (L - 6 <= gone[i] && L - 6 >= last && L - 6 < t && k) { const go = t - ride; TILE[i] = L - 6 <= go ? pos : L - 6 >= (via < 0 ? t - 1 : t) ? q : -1 }
         if (!Q.stand && TILE[i] == q && (t == L || t == L + 1)) t = L + 2;
         if (t >= L) { LAND[i] += 25; TILE[i] = -1; if (LAND[i] - 6 > gone[i]) LAND[i] = 999 }
       }
-      if (k) lostAl[al] += t - tick; fire(e, t, log, q); if (log) { const a = log[log.length - 1]; a.from = via; a.via = sink >= 0 ? sink : via } pos = q; last = t; tick = t + e.speed; free = e.speed; star = e.kind == "xbow"; k++;
+      if (k) lostAl[al] += t - tick; fire(e, t, log, q); if (log) { const a = log[log.length - 1]; a.from = via; a.via = sink >= 0 ? sink : via } if (SAFE && lane && lane.end) {
+        let u = -1, x = -1; if (!k) { putIn(live, lane.end); u = lane.u; x = lane.x } else if (via >= 0) { x = below(via, al & 2 ? C.s : NONE, al & 1 ? C.j : NONE, al & 16 ? C.k : NONE)[0] ?? -1; u = x < 0 ? -1 : t - 1 }
+        if (k && x > 2) { const L = LAND[x - 3] - 6; if (L < 900 && L >= u && (L - u) % 5 == 0) LAND[x - 3]++ }      // its sky javelin comes a tick later too
+        pass(live, t, goneS, gone[0], gone[1], u, x);
+      } pos = q; last = t; tick = t + e.speed; free = e.speed; star = e.kind == "xbow"; k++;
       if (SPECS && !over && e.speed > 2) { slot(last + 2); if (e.speed > 3) slot(last + 3) }     // the first tick after an attack is for walking
     }
     if (log && SPECS) needed(log);
+    if (SAFE) hurt = lane && lane.end ? pass(live, Math.min(200, goneS, Math.max(live.has[1] ? gone[0] : 0, live.has[2] ? gone[1] : 0)), goneS, gone[0], gone[1]) : 0;
     return over;
   }
-  const set = Q => { Q.hub = Q.rule[Q.full].tiles[0] ?? Q.first.tiles[0]; Q.alt = []; Q.start = first(Q); Q.sky = Q.start < 0 ? [999, 999] : seen(Q); return Q };
+  const cost = (W, Q, i) => { const e = one(W, Q, i); return SAFE && e < 999 ? e + hurt * HURT : e };
+  // Who attacks when during the fight. A manticore's orb order is only known 5 ticks after it sees you: long before it throws, but after you chose how
+  // to run in. So orbs 1 and 2 both count as bad: what is left works for both orders. dip, x: the tick you are under enemy x, it can't attack then.
+  const fresh = () => ({ t: 0, bad: 0, due: [2, 2, 2], n: [0, 0, 0], orb: 0, next: 0, last: -1, round: 0, has: [true, true, true] }), live = fresh(), trial = fresh();
+  const putIn = (a, b) => { for (let i = 0; i < 3; i++) { a.due[i] = b.due[i]; a.n[i] = b.n[i]; a.has[i] = b.has[i] } a.t = b.t; a.bad = b.bad; a.orb = b.orb; a.next = b.next; a.last = b.last; a.round = b.round; return a };
+  function pass(z, to, endS, end1, end2, dip = -1, x = -1) {
+    for (let t = z.t; t <= to; t++) {
+      const off = t == dip ? x : -1; let ser = 0, w = 0, first = false;
+      if (t >= z.due[0] && t <= endS && off != S) { z.due[0] = t + 5; ser = 1; first = t <= FREE; z.n[0]++ }
+      for (let i = 1; i < 3; i++) { if (!z.has[i] || t > (i == 1 ? end1 : end2)) continue; const ok = off != i + 2;
+        if (BEAST) { if (!z.orb) { if (ok) { z.orb = 1; z.next = t + 10 } } else if (t >= z.next && ok && t > z.last) { z.last = t + 2; z.next = t + 10; z.round++; w = 1 } else if (t <= z.last) w = 1 }
+        else if (ok && t >= z.due[i]) { z.due[i] = t + 5; if (++z.n[i] % 5 && t > FREE) w = 1 } }
+      if (ser && w && !first) z.bad++;
+    }
+    if (to >= z.t) z.t = to + 1; return z.bad;
+  }
+  // The speedrun trick: be under an enemy on the tick it would attack, then click attack on it (red X). That makes it a tick later, so it no longer attacks
+  // together with another one. Costs at most 2 ticks of waiting.
+  const SOON = 16;
+  function trick(C, e, pos, al, last, t) {
+    if (!RED || !DRAG || e.any || e.thr < S || !(al & 2) || !(al & 17)) return null;
+    const to = last + SOON, base = pass(putIn(trial, live), to, goneS, gone[0], gone[1]) - live.bad; if (!base) return null; let best = 0, r = null;
+    for (let d = 0; d < 3; d++) { const u = t + d, win = (base - pass(putIn(trial, live), to, goneS, gone[0], gone[1], u - 1, e.thr) + live.bad) * HURT - d; if (win <= best) continue; const z = C.dip(e, pos, al, u - 1 - last); if (z) { best = win; r = [u, z[0], z[1]] } }
+    return r;
+  }
+  // Who attacks on which tick, for one way to run in: end = who attacks when after it, risk = bad hits up to 25 ticks after it
+  const NOLANE = { end: null, risk: 0 };
+  function lanes(Q) { return laneOf(Q.P.W, Q.open, Q.open.src[Q.come < 0 ? Q.start : Q.come], Q.sink >= 0 ? [Q.sink, Math.max(Q.open.at[Q.come], Q.open.pre ? Q.open.pre.ready - 1 : 4)] : null) }
+  function laneOf(W, o, src, dip) {
+    if (W.s0 == NONE || (W.j0 == NONE && W.k0 == NONE)) return NOLANE;
+    const key = dip ? (dip[0] * 64 + dip[1] + 1) * SPOT + src : src, m = o.lanes || (o.lanes = new Map()); let r = m.get(key); if (r) return r;
+    const path = o.when.get(src)[1], L = Math.max(path.length, 2), z = fresh(); let c, pre = 0; z.t = L; z.has = [true, W.j0 != NONE, W.k0 != NONE];
+    for (let t = 0; t < path.length; t++) {
+      const [p, m, red] = path[t]; if (t == 0) c = cfg(...firstStep(p, W.s0, W.j0, W.k0)); else { const c1 = m < 0 ? c : cross(c, m); c = red ? held(c1, p, below(p, ...CFG[c1])[0]) : go(c1, p) }
+      if (t < 2) continue; const [s, j, k] = CFG[c]; let ser = 0, w = 0, first = false;
+      if (t >= z.due[0] && seesS(p, s)) { z.due[0] = t + 5; ser = 1; first = t <= FREE; z.n[0]++ }
+      for (const i of [1, 2]) { const b = i == 1 ? j : k; if (b == NONE) continue; const ok = seesJ(p, b);
+        if (BEAST) { if (!z.orb) { if (ok) { z.orb = 1; z.next = t + 10 } } else if (t >= z.next && ok && t > z.last) { z.last = t + 2; z.next = t + 10; z.round++; w = 1 } else if (t <= z.last) w = 1 }
+        else if (ok && t >= z.due[i]) { z.due[i] = t + 5; if (++z.n[i] % 5 && t > FREE) w = 1 } }
+      if (ser && w && !first) pre++;
+    }
+    let u = -1, x = -1; if (dip && dip[1] >= path.length) { u = dip[1]; x = below(dip[0], ...CFG[c])[0] ?? -1 }
+    z.bad = pre; m.set(key, r = { end: z, u, x, risk: pass(putIn(fresh(), z), L + 25, 999, 999, 999, u, x) }); return r;
+  }
+  const danger = (P, o, q) => SAFE && q >= 0 ? laneOf(P.W, o, o.src[q]).risk * HURT * 1e4 : 0;
+  const set = Q => { Q.hub = Q.rule[Q.full].tiles[0] ?? Q.first.tiles[0]; Q.alt = []; Q.start = first(Q); Q.sky = Q.start < 0 ? [999, 999] : seen(Q); Q.lane = SAFE && Q.start >= 0 ? lanes(Q) : null; return Q };
   function seen(Q) {                                        // tick of the jav's first javelin, as if it never lost you
     const m = Q.open.seen || (Q.open.seen = new Map()), src = Q.open.src[Q.come < 0 ? Q.start : Q.come]; let v = m.get(src); if (v != undefined) return v;
     const W = Q.P.W, path = Q.open.when.get(src)[1]; let c; const due = [2, 2], shots = [0, 0];
@@ -645,7 +710,7 @@ function makeSolver(D, WALL) {
     v = [0, 1].map(i => CFG[c][1 + i] == NONE ? 999 : Math.max(due[i], path.length) - 5 * shots[i]);               // it can lose you while you drag it, so count from the last time it did
     m.set(src, v); return v;
   }
-  function mean(W, Q, n, s0 = 0) { if (set(Q).start < 0) return 99; let v = 0; for (let i = 0; i < n; i++) { v += one(W, Q, s0 + i) } return v / n * .6 }
+  function mean(W, Q, n, s0 = 0) { if (set(Q).start < 0) return 99; let v = 0; for (let i = 0; i < n; i++) { v += cost(W, Q, s0 + i) } return v / n * .6 }
 
   // --- searching --------------------------------------------------------------------------------------------------------
   function base(W, P, o) {
@@ -678,8 +743,8 @@ function makeSolver(D, WALL) {
   const HEAD = 200;
   function beats(W, R, v, part, n) {
     if (set(R).start < 0) return 99; let a = 0; const h = Math.min(HEAD, n);
-    for (let i = 0; i < h; i++) { a += one(W, R, i) } if (n <= h || a / h * .6 > part + .25) return a / h * .6 > part + .25 ? 99 : a / n * .6;
-    for (let i = h; i < n; i++) { a += one(W, R, i) } return a / n * .6;
+    for (let i = 0; i < h; i++) { a += cost(W, R, i) } if (n <= h || a / h * .6 > part + .25) return a / h * .6 > part + .25 ? 99 : a / n * .6;
+    for (let i = h; i < n; i++) { a += cost(W, R, i) } return a / n * .6;
   }
   function improve(W, Q, n, cap, lead) {                      // one pass over every situation that really comes up
     seenAl.fill(0); lostAl.fill(0); let v = mean(W, Q, n), part = mean(W, Q, Math.min(HEAD, n)); const often = seenAl.slice(), lost = lostAl.slice();
@@ -764,7 +829,7 @@ function makeSolver(D, WALL) {
       let same = true;
       for (const al of order) {
         const l = runs[al]; if (l.length < 40) { const R = copy(Q); R.rule[al] = R.C.get(al)[0]; R.turn[al] = undefined; Q = R; continue }
-        const score = (R, n) => { if (set(R).start < 0) return 999; n = Math.min(n, l.length); let v = 0; for (let i = 0; i < n; i++) v += one(W, R, l[i]); return v / n * .6 + cost1(R, al) };
+        const score = (R, n) => { if (set(R).start < 0) return 999; n = Math.min(n, l.length); let v = 0; for (let i = 0; i < n; i++) v += cost(W, R, l[i]); return v / n * .6 + cost1(R, al) };
         const alter = (e, t) => { const R = copy(Q); R.rule[al] = e; R.turn[al] = t; return R }, best = (L, n) => L.map(R => [score(R, FEW), R]).sort((a, b) => a[0] - b[0]).slice(0, n);
         const some = Q.C.get(al).slice(0, 40), top = best(some.map(e => alter(e)), 6), more = best(top.slice(0, 3).flatMap(([, R]) => some.slice(0, 15).filter(e => e != R.rule[al]).map(e => alter(R.rule[al], e))), 3);
         const now = score(Q, MANY), [v, R] = [...top, ...more].map(([, R]) => [score(R, MANY), R]).sort((a, b) => a[0] - b[0])[0];
@@ -806,14 +871,14 @@ function makeSolver(D, WALL) {
   // Take out walking that saves no time: a shorter run-in, and standing still between attacks, as long as it costs (almost) nothing
   function tidyUp(W, w) {
     const N0 = 20000, odd = Q => { let v = 0; for (let i = 0; i < 150; i++) v += new Set(played(W, Q, i).trouble).size; return v / 150 };
-    const score = Q => { if (set(Q).start < 0) return 1e9; let v = 0; for (let i = 0; i < N0; i++) { const e = one(W, Q, 700000 + i); v += e * .6 } return v / N0 };      // 40: 0.1% odds is worth 0.04, like 0.04s
+    const score = Q => { if (set(Q).start < 0) return 1e9; let v = 0; for (let i = 0; i < N0; i++) { const e = cost(W, Q, 700000 + i); v += e * .6 } return v / N0 };      // 40: 0.1% odds is worth 0.04, like 0.04s
     let Q = read(W, w), v = score(Q), bad = odd(Q);
     const P = polish(W, Q), pv = score(P); if (pv <= v + .01 && odd(P) <= bad + .01) { Q = P; v = pv; bad = odd(P) }
-    const limit = v + .05, r = shorter(W, Q); if (r) { const o = Q.open, at = o.when.get(r.src), was = at[1]; at[1] = r.path; o.seen = o.idle = null; const x = score(Q), b = odd(Q); if (x <= limit && b <= bad + .01) { v = x; bad = b } else { at[1] = was; o.seen = o.idle = null } }
+    const limit = v + .05, r = shorter(W, Q); if (r) { const o = Q.open, at = o.when.get(r.src), was = at[1]; at[1] = r.path; o.seen = o.idle = o.lanes = null; const x = score(Q), b = odd(Q); if (x <= limit && b <= bad + .01) { v = x; bad = b } else { at[1] = was; o.seen = o.idle = o.lanes = null } }
     if (set(Q).come >= 0 && Q.sink < 0 && Q.open.src[Q.come] == Q.come) {       // the click that starts the first attack from just out of range: is standing there already as fast?
       const o = Q.open, q = Q.start, r2 = shorter(W, Q, q), had = [o.at[q], o.src[q], o.when.get(q)];
-      if (r2) { o.at[q] = o.when.get(Q.come)[0]; o.src[q] = q; o.when.set(q, [o.at[q], r2.path]); o.seen = o.idle = null; const x = score(Q), b = odd(Q);
-        if (x <= limit && b <= bad + .01 && Q.come < 0) { v = x; bad = b } else { o.at[q] = had[0]; o.src[q] = had[1]; if (had[2]) o.when.set(q, had[2]); else o.when.delete(q); o.seen = o.idle = null; set(Q) } }
+      if (r2) { o.at[q] = o.when.get(Q.come)[0]; o.src[q] = q; o.when.set(q, [o.at[q], r2.path]); o.seen = o.idle = o.lanes = null; const x = score(Q), b = odd(Q);
+        if (x <= limit && b <= bad + .01 && Q.come < 0) { v = x; bad = b } else { o.at[q] = had[0]; o.src[q] = had[1]; if (had[2]) o.when.set(q, had[2]); else o.when.delete(q); o.seen = o.idle = o.lanes = null; set(Q) } }
     }
     const calm = m => { const R = { ...copy(Q), calm: m }, x = score(R); if (x <= limit && odd(R) <= bad + .01) { Q = R; v = x; return true } return false };
     if (!calm(-1)) for (const al of [W.full, ...states(W.full)]) calm(Q.calm | 1 << al);
@@ -853,7 +918,7 @@ function makeSolver(D, WALL) {
       // under an enemy: it holds still, because your next click is an attack on it
       const ahead = by.get(t + 1), sunk = (t < path.length && path[t][2]) || (ahead && ahead.via == p && t + 1 >= path.length) ? below(p, h.serpent > 0 ? pos.serpent : NONE, h.jav > 0 ? pos.jav : NONE, h.jav2 > 0 ? pos.jav2 : NONE)[0] ?? -1 : -1, red = sunk < 0 ? null : IDS[sunk];
       if (red == "serpent") sc = 1; if (red == "jav") jm |= bit(p, pos.jav); if (red == "jav2") km |= bit(p, pos.jav2);
-      if (red) note = "You are under the " + (red == "jav2" ? "second jav" : red) + ": click attack on it now, so it holds still";
+      if (red) note = "You are under the " + (red == "jav2" ? "second jav" : red) + ": click attack on it now, so it holds still" + (t >= 2 && !(red == "jav" && BEAST) && h[red] > 0 && due[red] == t ? ". Its attack comes a tick later" : red == "jav" && BEAST && orb.spot && orb.next == t ? ". Its orbs come a tick later" : "");
       if (t == 0) [pos.serpent, pos.jav, pos.jav2] = firstStep(p, pos.serpent, pos.jav, pos.jav2);
       else { const j = h.jav > 0 ? pos.jav : NONE, k = h.jav2 > 0 ? pos.jav2 : NONE; if (h.serpent > 0 && red != "serpent") { const n = stepS(pos.serpent, p, j, jm, k, km); if (n != pos.serpent) sc = 0; pos.serpent = n } if (h.jav > 0 && red != "jav") { const n = stepJ(pos.jav, p, h.serpent > 0 ? pos.serpent : NONE, false, sc, k, km); if (n != pos.jav) jm = 0; pos.jav = n } if (h.jav2 > 0 && red != "jav2") { const n = stepJ(pos.jav2, p, h.serpent > 0 ? pos.serpent : NONE, false, sc, h.jav > 0 ? pos.jav : NONE, jm); if (n != pos.jav2) km = 0; pos.jav2 = n } }
       const left = nxt ? nxt.al : 0;      // an enemy that dies to a hit still in the air may take a step
@@ -891,6 +956,14 @@ function makeSolver(D, WALL) {
     return { ticks, trouble };
   }
   const played = (W, Q, seed) => { const log = [], end = one(W, Q, seed, log); return { end, log, ...replay(W, Q, log, end) } };
+  function unprayed(ticks) {                                 // marks every tick with two styles at once: s.both = 1 at the very start, 2 a real one
+    const v = [0, 0]; for (const s of ticks) {
+      const f = s.foes.filter(x => x[1] != "sky"), i = f.findIndex(x => x[0] == "serpent"); if (i < 0 || f.length < 2) continue;
+      const o = f.findIndex((x, k) => k != i); s.both = s.t <= FREE ? 1 : 2; if (s.both < 2) continue;
+      const orb = f[o][1]; if (orb != "orb1") v[0] += 1; if (orb != "orb2") v[1] += 1;      // v[0]: mage orb first, v[1]: ranged orb first. A jav counts in both
+    }
+    return v;
+  }
   function check(W, w, n) {                                    // how often the enemies move away, or the sky javelin lands on an attack
     const Q = read(W, w), c = { moved: 0, late: 0, sky: 0, busy: 0 }; for (let i = 0; i < n; i++) for (const k of new Set(played(W, Q, i).trouble)) c[k] += 1 / n; return c;
   }
@@ -908,22 +981,25 @@ function makeSolver(D, WALL) {
     const typical = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0], avg = big[0][2].map((_, k) => big.reduce((s, g) => s + g[2][k], 0) / big.length);
     const usual = big.filter(g => g[1] == typical).map(g => [g[2].reduce((s, v, k) => s + Math.abs(v - avg[k]), 0), g[0]]).sort((a, b) => a[0] - b[0]);
     let pick = null; for (const [, i] of usual.slice(0, 40)) { const r = played(W, Q, 200000 + i); if (!pick) pick = r; if (!r.trouble.length) { pick = r; break } }
+    // Hits you can't pray against, counted from the playback of 400 runs: [on average, runs without any], for a manticore for both orb orders
+    const pray = [0, 1].slice(0, BEAST && W.s0 != NONE ? 2 : 1).map(() => [0, 0]), some = Math.min(400, n); let apart = 0, held = 0;      // apart: runs where the quick count differs from the playback
+    for (let i = 0; i < some; i++) { const r = played(W, Q, 200000 + i), v = unprayed(r.ticks); if (SAFE && !r.trouble.length && r.ticks.filter(x => x.both == 2).length != hurt) apart++; held += r.ticks.filter(x => / comes? a tick later/.test(x.note)).length / some; pray.forEach((p, k) => { p[0] += v[k] / some; p[1] += !v[k] / some }) }
     ends.sort((a, b) => a - b); const pc = q => +(ends[Math.floor(q * n)] * .6).toFixed(1), clean = i => !played(W, Q, 200000 + i).trouble.length;
     for (let i = lowAt, k = 0; i < n && k < 60; i++) if (one(W, Q, 200000 + i) == low) { k++; if (clean(i)) { lowAt = i; break } }      // an equally fast run where every tick can really be played
-    const fast = played(W, Q, 200000 + lowAt);
+    const fast = played(W, Q, 200000 + lowAt); unprayed(pick.ticks); unprayed(fast.ticks);
     const steps = [...seen.values()].filter(z => z.runs > m * .08).map(z => ({ st: z.st, al: z.al, kind: z.e.kind, key: z.e.key, thr: z.e.thr, hits: z.e.order, share: z.runs / m, times: z.n / z.runs, drag: z.ran / z.n > .3, red: z.sank / z.n > .15, tick: z.tick / z.runs, tile: z.e.any ? null : (q => q < 0 ? null : [X(q), Y(q)])(+Object.keys(z.tiles).sort((a, b) => z.tiles[b] - z.tiles[a])[0]) })).sort((a, b) => a.tick - b.tick);
     for (const z of steps) if ((z.st + "").startsWith("pre")) { const x = pick.ticks.find(x => x.t == Math.round(z.tick)); z.tile = x.you; z.drag = x.drag; const y = pick.ticks.find(y => y.t == x.t - 1); z.red = !!(y && y.red) }
     const most = o => Object.keys(o).sort((a, b) => o[b] - o[a])[0];
     for (const [kind, g] of Object.entries(aid)) if (g.n > m * .02) { const t = most(g.at), x = pick.ticks.find(x => x.tool == kind); steps.push({ st: "tool", tool: kind, share: g.n / m, tick: g.at[t] > g.n * .9 && x ? x.t : g.sum / g.n, fixed: g.at[t] > g.n * .9, after: most(g.after) }) }
     steps.sort((a, b) => a.tick - b.tick);
-    return { average: sum / n * .6, tries: n, spread: [pc(.01), pc(.1), pc(.5), pc(.9)], before40: ends.filter(e => e * .6 < 40).length / n, share: big.length / m, steps, places: { serpent: Q.C.s == NONE ? null : [X(Q.C.s), Y(Q.C.s)], jav: Q.C.j == NONE ? null : [X(Q.C.j), Y(Q.C.j)], jav2: Q.C.k == NONE ? null : [X(Q.C.k), Y(Q.C.k)] }, usual: { time: pick.end * .6, ticks: pick.ticks }, fastest: { time: low * .6, count: lows, ticks: fast.ticks } };
+    return { average: sum / n * .6, tries: n, pray, apart, held, spread: [pc(.01), pc(.1), pc(.5), pc(.9)], before40: ends.filter(e => e * .6 < 40).length / n, share: big.length / m, steps, places: { serpent: Q.C.s == NONE ? null : [X(Q.C.s), Y(Q.C.s)], jav: Q.C.j == NONE ? null : [X(Q.C.j), Y(Q.C.j)], jav2: Q.C.k == NONE ? null : [X(Q.C.k), Y(Q.C.k)] }, usual: { time: pick.end * .6, ticks: pick.ticks }, fastest: { time: low * .6, count: lows, ticks: fast.ticks } };
   }
 
   let W = null;                                                 // kept between messages in a worker
   const jobs = {
     beast: v => { BEAST = v ? 1 : 0; HP[J] = v ? 250 : 220 },
     prepare: ([a, part = 0, parts = 1, plain]) => { QUICK = !!plain; const r = prepare(a[0], a[1], a[2], a[3], part, parts); return r.k0 == NONE ? r : sift(r, 120) }, merge, gather: ds => gather(ds, 400), load: d => { W = unpack(d); return W.list.length },
-    drag: v => { DRAG = v }, red: v => { RED = v }, spec: s => { ENERGY = s.energy; CHARGE = s.charge || 0; SURGE = s.surge ? 1 : 0; WITH = s.with || { claw: true, dinh: true }; SPECS = Math.floor((ENERGY + 15 * CHARGE + 25 * SURGE) / 50) }, wipe, rough: ([from, step]) => { const o = []; for (let i = from; i < W.list.length; i += step) o.push([rough(W, W.list[i]), i]); return o },
+    drag: v => { DRAG = v }, red: v => { RED = v }, spec: s => { SAFE = !!s.safe; ENERGY = s.energy; CHARGE = s.charge || 0; SURGE = s.surge ? 1 : 0; WITH = s.with || { claw: true, dinh: true }; SPECS = Math.floor((ENERGY + 15 * CHARGE + 25 * SURGE) / 50) }, wipe, rough: ([from, step]) => { const o = []; for (let i = from; i < W.list.length; i += step) o.push([rough(W, W.list[i]), i]); return o },
     some: l => l.map(i => [drop(W.list[i], quick(W, W.list[i])), i]),
     quick: ([from, step]) => { const o = []; for (let i = from; i < W.list.length; i += step) o.push([drop(W.list[i], quick(W, W.list[i])), i]); return o },
     weave: ([i]) => { const z = { i, ...weave(W, W.list[i]) }; CAND.clear(); MADE.clear(); CFG.length = 0; KEY.fill(0); CNUM.clear(); return z }, add: l => { REC = null; for (const z of l) { const P = W.places.get(PK(z.s, z.j, z.k)); for (const o of z.opens) opening(P, o) } return l.length },
@@ -932,7 +1008,7 @@ function makeSolver(D, WALL) {
     check: ([w, n]) => check(W, w, n),
     finish: ([w, n]) => finish(W, w, n),
   };
-  return { T, X, Y, NONE, BAD, inBox, firstStep, sees, jobs, tile: (x, y) => T(x, y), info: () => ({ layouts: CFG.length }), under, laps, seesJ, lands, chase, played: (Q, i) => played(W, Q, i), walk1: (c, p) => CFG[go(cfg(...c), p)].slice(0, 3), get W() { return W }, read: w => read(W, w), mean: (Q, n, s) => mean(W, Q, n, s), centre };
+  return { SPOT, far, sees, near, beside, canHit, lands, chase, NEXT, RUN, PIL, T, X, Y, NONE, BAD, inBox, firstStep, jobs, tile: (x, y) => T(x, y), info: () => ({ layouts: CFG.length }), under, laps, seesJ, played: (Q, i) => played(W, Q, i), walk1: (c, p) => CFG[go(cfg(...c), p)].slice(0, 3), get W() { return W }, read: w => read(W, w), mean: (Q, n, s) => mean(W, Q, n, s), centre };
 }
 if (typeof module != "undefined") module.exports = makeSolver;
 </script>
@@ -993,16 +1069,20 @@ function draw(){if(setup)return drawSetup();const s=run.ticks[t],last=run.ticks.
   if(s.drag){const w=run.ticks[t-1];add("div",w&&w.red?"You click attack while under it: it drags you out to this tile and the hit goes off on the same tick.":"You click attack while running: the hit goes off on the tick you come into range.")}
   if(s.tool)add("div",s.tool=="surge"?"Drink a dose of surge potion: +25% spec energy.":"Cast Death Charge: your next kill"+(run.solve.charge>1?"s give":" gives")+" 15% spec energy.","warn");
   if(s.note)add("div",s.note,"warn");
+  const pr=prayer(s);if(pr)add("div",pr[2]+(pr[2].endsWith(".")?"":"."),s.both==2?"warn":"");
   const f=s.foes.map(([e,k])=>k=="sky"?"The "+WHO[e][2].toLowerCase()+" throws a sky javelin at this tile":WHO[e][2]+(k.startsWith("orb")?k=="orb3"?" throws its melee orb":" throws orb "+k[3]+" (mage or ranged)":" attacks ("+k+")"));if(f.length)add("div",f.join(". "));
   if(s.splats.length)add("div","Lands: "+s.splats.map(([k,d,src])=>d+" on "+WHO[k][2].toLowerCase()+(src=="thrall"?" (thrall)":"")).join(", "));
   $("bars").innerHTML=ORDER.filter(k=>run.ticks[0].hp[k]>0).map(k=>`<div class="hp${s.hp[k]<=0?" dead":""}"><i style="background:${WHO[k][1]}">${WHO[k][0]}</i><span>${WHO[k][2]}</span><div><span style="width:${100*Math.max(0,s.hp[k])/FULL[k]}%"></span></div><em>${s.hp[k]<=0?"dead":s.hp[k]+"/"+FULL[k]}</em></div>`).join("");
   document.querySelectorAll(".c").forEach(c=>c.classList.toggle("at",+c.dataset.t==t));
   const cell=document.querySelector(`.c.h[data-t="${t}"]`),w=$("wrap");if(cell&&(cell.offsetLeft<w.scrollLeft+90||cell.offsetLeft>w.scrollLeft+w.clientWidth-50))w.scrollLeft=cell.offsetLeft-w.clientWidth/2;
   $("play").textContent=timer?"Pause":t==last?"Replay":"Play"}
+const prayer=s=>{const f=s.foes.filter(x=>x[1]!="sky").map(x=>x[1]),mage=f.includes("magic"),o=f.find(k=>k!="magic"),n=o&&{ranged:"Protect from Missiles",orb1:"the style of the first orb",orb2:"the style of the second orb",orb3:"Protect from Melee"}[o];if(!f.length)return null;
+  if(mage&&o)return s.both==2?["!!","#e5484d",o=="orb1"||o=="orb2"?"Two hits on one tick: you can only pray against both if this orb is mage":"Two styles on one tick: you can't pray against both"]:["1st","#c9b458","Two styles on one tick, but they already saw you when they spawned"];
+  return mage?["Ma","#6db3ff","Pray Protect from Magic"]:[{ranged:"Ra",orb1:"1",orb2:"2",orb3:"Me"}[o],{ranged:"#6fcf7f",orb1:"#b79cf0",orb2:"#b79cf0",orb3:"#f0908a"}[o],"Pray "+n]};
 function line(){const n=run.ticks.length,L=$("line");L.style.gridTemplateColumns=`72px repeat(${n},minmax(20px,1fr))`;
   const row=(name,f,h)=>`<b>${name}</b>`+run.ticks.map((s,i)=>{const[a,c,tip]=f(s,i)||["","",""];return`<button class="c${h?" h":""}" data-t="${i}" tabindex="${h?0:-1}" title="${s.t<0?"Start":"Tick "+s.t}${tip?": "+tip:""}" ${c?`style="background:${c}"`:""}>${a}</button>`}).join("");
   const foe=e=>s=>{const q=s.foes.find(f=>f[0]==e);return q&&(q[1]=="sky"?["!","#ffb000","sky javelin thrown"]:q[1].startsWith("orb")?[q[1][3],WHO[e][1],q[1]=="orb3"?"melee orb":"mage or ranged orb"]:[q[1]=="magic"?"M":"R",WHO[e][1],q[1]+" attack"])};
-  L.innerHTML=row("Tick",s=>[s.t<0?"-":s.t,"",""],1)+row("You",s=>s.act?[...GUN[s.act.weapon],s.act.weapon]:s.tool?s.tool=="surge"?["+","#7fe3c4","drink a surge potion"]:["DC","#c9a2ff","cast Death Charge"]:s.note.startsWith("Step")?["!","#ffe08a","move off the tile"]:0)+(run.ticks[0].hp.serpent>0?row("Serpent",foe("serpent")):"")+(run.ticks[0].hp.jav>0?row(WHO.jav[2],foe("jav")):"")+(run.ticks[0].hp.jav2>0?row("Jav 2",foe("jav2")):"")}
+  L.innerHTML=row("Tick",s=>[s.t<0?"-":s.t,"",""],1)+row("You",s=>s.act?[...GUN[s.act.weapon],s.act.weapon]:s.tool?s.tool=="surge"?["+","#7fe3c4","drink a surge potion"]:["DC","#c9a2ff","cast Death Charge"]:s.note.startsWith("Step")?["!","#ffe08a","move off the tile"]:0)+(run.ticks[0].hp.serpent>0?row("Serpent",foe("serpent")):"")+(run.ticks[0].hp.jav>0?row(WHO.jav[2],foe("jav")):"")+(run.ticks[0].hp.jav2>0?row("Jav 2",foe("jav2")):"")+(run.ticks.some(s=>s.foes.length)?row("Pray",prayer):"")}
 const stop=()=>{clearInterval(timer);timer=null},go=n=>{n=Math.max(0,Math.min(run.ticks.length-1,n));map.classList.toggle("go",n==t+1&&!!timer);t=n;if(t==run.ticks.length-1)stop();draw()};
 const play=()=>{if(timer){stop();draw();return}if(t==run.ticks.length-1)t=0;timer=setInterval(()=>go(t+1),+$("speed").value);draw()};
 function load(i){run=ALL[i];stop();setBeast(run.solve&&run.solve.beast);map.classList.remove("go");t=0;$("name").textContent=run.name;$("about").textContent=run.about;line();order();draw()}
@@ -1021,13 +1101,15 @@ function where(p,pl){if(!p)return"from where you stand";const out=[],s=pl.serpen
   return out[0]?"from "+out[0]+" ("+p[0]+","+p[1]+")":"from tile "+p}
 function stacked(pl){const s=pl.serpent,o=[];for(const k of ["jav","jav2"])if(s&&pl[k]&&G.inBox(T(s),T(pl[k])))o.push("the serpent and "+(k=="jav"?"the jav":"the second jav"));if(pl.jav&&pl.jav2&&Math.max(Math.abs(pl.jav[0]-pl.jav2[0]),Math.abs(pl.jav[1]-pl.jav2[1]))<3)o.push("the two javs");return o.join(", and ")}
 const HAVE={charge:"Death Charge",surge:"surge potion"};
+function prayText(r){if(!r.pray||!r.spawn||!r.spawn.serpent||!(r.spawn.jav||r.spawn.jav2))return"";const f=v=>v<.005?"none":v<.095?"1 in "+Math.round(1/v)+" runs has one":v.toFixed(1)+" per run",[a,b]=r.pray.map(p=>p[0]);
+  return" Hits you can't pray against after tick 2: "+(b==null||f(a)==f(b)?f(a)+(b==null?"":", whichever orb comes first"):f(a)+" if the mage orb comes first, "+f(b)+" if the ranged orb does")+"."}
 function kitText(r){if(!r.energy&&!r.charge&&!r.surge)return"";const l=[r.energy+"% spec energy"];if(r.charge)l.push("Death Charge");if(r.surge)l.push("a surge potion");
   const idle=["charge","surge"].filter(k=>r[k]&&!r.steps.some(z=>z.tool==k)).map(k=>HAVE[k]);return"With "+l.join(", ").replace(/, ([^,]*)$/," and $1")+". "+(!r.specs?"That is not enough for a spec. ":idle.length?"Save your "+idle.join(" and your ")+": it doesn't give an extra spec here. ":"")}
 function toolStep(z){const n=Math.round(z.tick),spec={claw:"claw spec",dinh:"Dinh's spec"}[z.after];return[z.fixed?"Tick "+n:spec?"Right after your "+spec+" (around tick "+n+")":"Around tick "+n,z.tool=="surge"?"Drink a dose of surge potion":"Cast Death Charge",(z.tool=="surge"?"+25% energy, for the next spec":r2(run.solve.charge))+(z.share<.5?", needed in "+Math.round(z.share*100)+"% of runs":"")]}
 const r2=n=>n>1?"+15% energy for each of your next 2 kills":"+15% energy when you kill the next one";
 const pct=v=>(100*v).toFixed(v>.995&&v<1?2:1)+"%";
 function order(){const o=$("order");o.replaceChildren();if(!run.solve)return;const r=run.solve,el=(n,x,p)=>{const e=document.createElement(n);e.textContent=mm(x);p.append(e);return e},full=r.full;
-  el("h2","Best order found: "+r.average.toFixed(1)+"s on average",o);el("p",kitText(r)+"1 in 100 runs is under "+r.spread[0].toFixed(1)+"s, 1 in 10 under "+r.spread[1].toFixed(1)+"s, half under "+r.spread[2].toFixed(1)+"s."+(r.before40==null?"":" "+pct(r.before40)+" of runs end by 39.6s, before the jaguar warrior"+(beast?" and another serpent join.":" joins."))+(stacked(r.places)?" This one stacks "+stacked(r.places)+"."+(r.flat?" Without stacking: "+r.flat.toFixed(1)+"s at best.":""):r.stack?" With stacking: "+r.stack.toFixed(1)+"s at best.":""),o);
+  el("h2","Best order found: "+r.average.toFixed(1)+"s on average",o);el("p",kitText(r)+"1 in 100 runs is under "+r.spread[0].toFixed(1)+"s, 1 in 10 under "+r.spread[1].toFixed(1)+"s, half under "+r.spread[2].toFixed(1)+"s."+(r.before40==null?"":" "+pct(r.before40)+" of runs end by 39.6s, before the jaguar warrior"+(beast?" and another serpent join.":" joins."))+(stacked(r.places)?" This one stacks "+stacked(r.places)+"."+(r.flat?" Without stacking: "+r.flat.toFixed(1)+"s at best.":""):r.stack?" With stacking: "+r.stack.toFixed(1)+"s at best.":"")+prayText(r)+(r.odd&&r.odd.busy>.02?" In "+pct(r.odd.busy)+" of runs Death Charge or the potion falls on a tick where you also click to walk: that can cost you a tick.":""),o);
   const l=el("ol","",o),add=(w,x,y,z)=>{const li=el("li","",l);el("span",w,li);const d=el("div",x,li);if(y)el("small",y,d);if(z)el("small",z,d)};
   add("Tick 0","Shadow the melee frem","from your starting tile ("+r.start+")");
   for(const z of r.steps){if(z.tool){add(...toolStep(z));continue}const gone=IDS.filter((k,i)=>(full&BITS[i])&&!(z.al&BITS[i])).map(k=>SAY[k]),n=Math.round(z.tick),hits=z.kind=="thrust"||z.kind=="scythe"||z.kind=="dinh"?[...new Set(z.hits[0])].sort().map(i=>SAY[IDS[i]]).join(" + "):SAY[IDS[z.thr]],m=z.key.match(/javB?\d.*javB?\d/)?null:z.key.match(/javB?(\d)$/);
@@ -1062,9 +1144,9 @@ function drawSetup(){marks.replaceChildren();fx.replaceChildren();map.classList.
 let lastWave=2;const LASTP={1:1,2:2,3:3,4:2};
 function openSetup(){stop();setup={piece:"you",wave:lastWave};setBeast(lastWave==4);$("setup").hidden=false;$("top").querySelector("section").style.visibility="hidden";$("wrap").hidden=$("order").hidden=true;map.classList.add("pick");$("name").textContent="New spawn";$("about").textContent="";draw();$("setup").scrollIntoView({block:"nearest"})}
 function closeSetup(){if(busy)busy.end();busy=batch=null;setup=null;for(const g of GEAR)g.disabled=false;$("setup").hidden=true;$("bar").hidden=true;$("top").querySelector("section").style.visibility="";$("wrap").hidden=$("order").hidden=false;map.classList.remove("pick")}
-const energy=$("energy").querySelector("input"),arms=$("with").querySelector("select"),charge=$("charge").querySelector("select"),surge=$("surge").querySelector("input"),GEAR=[energy,arms,charge,surge];
-const kit=()=>({energy:Math.max(0,Math.min(100,Math.round((+energy.value||0)/5)*5)),charge:+charge.value,surge:surge.checked,with:{claw:arms.value.includes("c"),dinh:arms.value.includes("d")}}),most=k=>Math.floor((k.energy+15*k.charge+25*k.surge)/50);
-energy.onchange=charge.onchange=surge.onchange=arms.onchange=()=>{const k=kit();energy.value=k.energy;$("with").hidden=!most(k);if(setup&&!busy)draw()};
+const energy=$("energy").querySelector("input"),arms=$("with").querySelector("select"),charge=$("charge").querySelector("select"),surge=$("surge").querySelector("input"),safe=$("safe").querySelector("select"),GEAR=[energy,arms,charge,surge,safe];
+const kit=()=>({energy:Math.max(0,Math.min(100,Math.round((+energy.value||0)/5)*5)),charge:+charge.value,surge:surge.checked,safe:!!(setup&&setup.wave>1&&+safe.value),with:{claw:arms.value.includes("c"),dinh:arms.value.includes("d")}}),most=k=>Math.floor((k.energy+15*k.charge+25*k.surge)/50);
+energy.onchange=charge.onchange=surge.onchange=arms.onchange=safe.onchange=()=>{const k=kit();energy.value=k.energy;$("with").hidden=!most(k);if(setup&&!busy)draw()};
 $("new").onclick=openSetup;$("cancel").onclick=()=>{if(busy){const some=!!batch;busy.end();busy=batch=null;lock(false);draw();tell(some?"Stopped. What was finished is saved, press the button again to go on.":"Stopped.");return}closeSetup();load(ALL.indexOf(run))};
 for(const b of document.querySelectorAll("[data-piece]"))b.onclick=()=>{setup.piece=b.dataset.piece;draw()};
 for(const b of document.querySelectorAll("[data-wave]"))b.onclick=()=>{const w=lastWave=setup.wave=+b.dataset.wave;setBeast(w==4);if(w!=3)spawn.jav2=null;if(w==1)spawn.jav=null;if(w!=1&&!spawn.jav)spawn.jav=free();if(w==3&&!spawn.jav2)spawn.jav2=free();if(PIECES.indexOf(setup.piece)>LASTP[w])setup.piece=PIECES[LASTP[w]];draw()};
@@ -1083,7 +1165,9 @@ function crew(){const src=$("solver").textContent+";const S=makeSolver("+JSON.st
   if(!hands.length)hands=[(job,args)=>new Promise((a,b)=>setTimeout(()=>{if(off)return;try{a(G.jobs[job](args))}catch(x){b(x)}},15))];
   return{hands,fresh(){renew()},end(){off=true;hands.forEach(h=>h.w&&h.w.terminate())},async all(jobs,tick){const out=[];let i=0,done=0;await Promise.all(hands.map(async h=>{while(i<jobs.length&&!off){const k=i++;out[k]=await h(...jobs[k]);tick&&tick(++done/jobs.length)}}));return out}}}
 // one whole solve; `go` shows how far it is
-async function work(c,wave,at,arm,go){const three=!!at.jav2,MA=wave==4;G.jobs.wipe();G.jobs.spec(arm);
+// if something breaks unexpectedly (this happened once in a test, and not again on the same spawn) it starts over once by itself
+async function work(c,wave,at,arm,go){try{return await attempt(c,wave,at,arm,go)}catch(x){if(busy!=c||x.message=="none"||x.message=="stopped")throw x;c.fresh();return attempt(c,wave,at,arm,go)}}
+async function attempt(c,wave,at,arm,go){const three=!!at.jav2,MA=wave==4;G.jobs.wipe();G.jobs.spec(arm);
     go("Working out where they can walk...",.02);await Promise.all(c.hands.map(h=>h("spec",arm)));await Promise.all(c.hands.map(h=>h("beast",MA)));const n0=c.hands.length*4,parts=await c.all(Array.from({length:n0},(_,i)=>["prepare",[[T(at.you),T(at.serpent),T(at.jav),T(at.jav2)],i,n0]]),v=>go("Working out where they can walk, and whether they can stack...",.02+.1*v));if(busy!=c)throw Error("stopped");
     const plan=three?G.jobs.gather(parts):G.jobs.merge(parts);parts.length=0;c.fresh();await Promise.all(c.hands.map(h=>h("spec",arm)));await Promise.all(c.hands.map(h=>h("beast",MA)));await Promise.all(c.hands.map(h=>h("load",plan)));
     const cuts=c.hands.length*4,firsts=[...plan.places.keys()].slice(0,200);const q=(await c.all(Array.from({length:cuts},(_,i)=>three?["some",firsts.filter(n=>n%cuts==i)]:["quick",[i,cuts]]),v=>go("Comparing the places where they can stop...",.12+.18*v))).flat().sort((a,b)=>a[0]-b[0]);
@@ -1097,9 +1181,9 @@ async function work(c,wave,at,arm,go){const three=!!at.jav2,MA=wave==4;G.jobs.wi
     if(three){const best=[...new Set(every.map(w=>top.find(z=>spot[z[1]][0]==w.s&&spot[z[1]][1]==w.j&&spot[z[1]][3]==w.k)[1]))].slice(0,4);every=every.concat((await c.all(best.map(i=>["deep",[i,true]]),v=>go("Trying far more orders for the best four...",.62+.23*v))).flat()).sort((a,b)=>a.v-b.v)}
     const d=every.slice(0,8),st=every.find(w=>isStack([w.s,w.j,0,w.k]));
     const v=await c.all(d.map(w=>["value",[w,60000,9e5]]),x=>go("Checking the best orders again...",.86+.05*x)),k=await c.all(d.map(w=>["check",[w,200]]));
-    const ok=d.map((w,i)=>[v[i],w,k[i]]).filter(z=>z[2].moved<.02&&z[2].late<.01&&z[2].sky<.25).map(z=>[z[0]+z[2].sky*1.2+z[2].busy*.6,z[1],z[2]]).sort((a,b)=>a[0]-b[0]);if(!ok.length)throw Error("none");
+    const ok=d.map((w,i)=>[v[i],w,k[i]]).filter(z=>z[2].moved<.02&&z[2].late<.01&&z[2].sky<.25).map(z=>[z[0]+z[2].sky*1.2+z[2].busy*1.5,z[1],z[2]]).sort((a,b)=>a[0]-b[0]);if(!ok.length)throw Error("none");
     go("Playing it a lot of times...",.93);const r=await c.hands[0]("finish",[ok[0][1],100000]);if(busy!=c)throw Error("stopped");
-    return entries(title(wave,at),r,{average:r.average,spread:r.spread,steps:r.steps,places:r.places,start:at.you+"",energy:arm.energy,charge:arm.charge,surge:arm.surge,specs:most(arm),beast:MA,before40:r.before40,full:12+(at.serpent?2:0)+(at.jav?1:0)+(at.jav2?16:0),spawn:at,rule:ok[0][1],odd:ok[0][2],stack:st?st.v:null,flat:(z=>z?z.v:null)(two?every.find(w=>!isStack([w.s,w.j,0,w.k])):null)})}
+    return entries(title(wave,at),r,{average:r.average,spread:r.spread,steps:r.steps,places:r.places,start:at.you+"",energy:arm.energy,charge:arm.charge,surge:arm.surge,safe:!!arm.safe,pray:r.pray,apart:r.apart,held:r.held,specs:most(arm),beast:MA,before40:r.before40,full:12+(at.serpent?2:0)+(at.jav?1:0)+(at.jav2?16:0),spawn:at,rule:ok[0][1],odd:ok[0][2],stack:st&&!arm.safe?st.v:null,flat:(z=>z?z.v:null)(two&&!arm.safe?every.find(w=>!isStack([w.s,w.j,0,w.k])):null)})}
 const title=(w,at)=>"Wave "+w+": serpent "+at.serpent+(at.jav2?", javs "+at.jav+" and "+at.jav2:at.jav?(w==4?", manticore ":", jav ")+at.jav:"");
 const lineup=()=>({you:spawn.you,serpent:spawn.serpent,jav:spawn.jav||spawn.jav2,jav2:spawn.jav&&spawn.jav2});
 const lock=v=>{for(const g of GEAR)g.disabled=v;$("bar").hidden=!v};
@@ -1112,8 +1196,9 @@ function open(runs){const had=ALL.findIndex(r=>r.name==runs[0].name&&r.solve&&JS
 
 // --- saved solves: kept in this browser, and in a file if you save one
 // VERSION: raise it when a change in the solver gives other results, then older saves are marked as old
-const VERSION=6+"."+(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES));
-const armText=a=>(most(a)?a.energy+"%"+(a.charge?" + Death Charge":"")+(a.surge?" + surge pot":"")+(a.with.claw&&a.with.dinh?"":a.with.claw?", claws":", Dinh's"):"no spec");
+const VERSION=8+"."+(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES));
+const armText=a=>gearText(a)+(a.safe?", avoid damage":"");
+const gearText=a=>(most(a)?a.energy+"%"+(a.charge?" + Death Charge":"")+(a.surge?" + surge pot":"")+(a.with.claw&&a.with.dinh?"":a.with.claw?", claws":", Dinh's"):"no spec");
 const keyOf=(w,at,a)=>["wave "+w,"you "+at.you,"serpent "+at.serpent,...[at.jav,at.jav2].filter(Boolean).map(p=>p.map(v=>(""+v).padStart(2,"0"))+"").sort(),armText(a)].join(" | ");   // two javs the other way round is the same spawn
 const saved=new Map(),RUNS=new Map();let db=null,lasting=true;
 const ask=q=>new Promise((a,b)=>{q.onsuccess=()=>a(q.result);q.onerror=()=>b(q.error)});
