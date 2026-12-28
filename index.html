@@ -268,13 +268,13 @@ function makeSolver(D, WALL, small) {
     if (!only) for (const d of [-1, 1, -N, N]) {
       const front = who(p + d); if (!front.length) continue;
       const side = d == 1 || d == -1 ? N : 1;
-      for (const t of front) { add("blade", 4, t, () => [[1, [[0, t, "blade"]]]], 0, "blade " + NAME[t]); add("smash", 3, t, () => [[1, [[0, t, "smash"]]]], 0, "smash " + NAME[t]) }
+      for (const t of front) { add("blade", 4, t, () => [[1, [[0, t, "blade"]]]], 0, "blade " + NAME[t]); if (WITH.obl !== false) add("smash", 3, t, () => [[1, [[0, t, "smash"]]]], 0, "smash " + NAME[t]) }
       if (SPECS && !only) for (const t of front) {               // claws land a tick later here (hits 3 and 4 do); Dinh's hits the target twice and the rest once: the game picks NPCs by their south-west tile, within 5 tiles and in line of sight
         if (WITH.claw) add("claw", 4, t, () => [[1, [[1, t, "claw"]]]], 0, "claw " + NAME[t]);
         if (WITH.dinh) { const all = live.filter(o => o == t || sees(p, [p - 1, p + 1, s, j, k][o], 5)); add("dinh", 5, t, () => [[1, [t, ...all].map(o => [0, o, "dinh"])]], 0, "dinh " + NAME[t] + " " + all.join("")) }
       }
       const line = [who(p + d), who(p + 2 * d), who(p + 3 * d)], hit = [...new Set(line.flat())].slice(0, 3), n = t => line.filter(q => q.includes(t)).length;
-      add("thrust", 5, front.includes(S) ? S : front.includes(J) ? J : front.includes(K) ? K : front[0], () => [[1, hit.map(t => isJav(t) ? [0, t, "thrustJav", n(t) - 1] : [0, t, "thrust"])]], 0, "thrust " + hit.slice().sort().map(t => NAME[t] + (isJav(t) ? n(t) : "")).join("+"));
+      if (WITH.obl !== false) add("thrust", 5, front.includes(S) ? S : front.includes(J) ? J : front.includes(K) ? K : front[0], () => [[1, hit.map(t => isJav(t) ? [0, t, "thrustJav", n(t) - 1] : [0, t, "thrust"])]], 0, "thrust " + hit.slice().sort().map(t => NAME[t] + (isJav(t) ? n(t) : "")).join("+"));
       const arc = [...new Set([...front, ...who(p + d - side), ...who(p + d + side)])];
       for (const t of front) {
         const g = [t, ...arc.filter(z => z != t)].slice(0, 3); const w = isJav(t) ? t : g.find(isJav); while (g.length < 3 && w) g.push(w);
@@ -1219,7 +1219,7 @@ function bake(P,run,tool){                                                    //
       else if(t=="seer"){later(c,()=>a.play(d.hit));spot(c,129,k,92);const e=51+10*dist;shoot(130,c+51,c+e,k,"you",172,124,16,64);spot(c+e,131,"you",124);hurt(1+Math.floor((1+dist)/3)+1)}
       else if(t=="archer"){later(c,()=>a.play(d.hit));shoot(1120,c+41,c+46+5*dist,k,"you",160,144,15,11);hurt(2+Math.floor((3+dist)/6))}
       else{later(c,()=>a.play(d.hit));hurt(1)}}
-    for(const q of s.sky)if(q[2]==3){const x=px(q[0]),z=pz(q[1]);still(c,1446,x,z,0);still(c+30,2674,x,z,0)}else if(q[2]==0)still(c,2265,px(q[0]),pz(q[1]),0);
+    for(const q of s.sky)if(q[2]==3){const x=px(q[0]),z=pz(q[1]);still(c+30,1446,x,z,0);still(c+30,2674,x,z,0)}else if(q[2]==0)still(c,2265,px(q[0]),pz(q[1]),0);
     // --- hits that land, thrall, deaths
     let dc=0;for(const[k,d,src]of s.splats){const a=out.actors[k];if(!a)continue;splat(c,k,d,d>0?1:0);(out.bars[k]=out.bars[k]||[]).push([c,Math.max(0,s.hp[k])]);if(a.d.hurt!=null&&s.hp[k]>0)later(c,()=>{if(a.anim<0)a.play(a.d.hurt)});
       if(src=="thrall"&&ghost){const f=Math.max(0,i-2),e=cyc(i);later(cyc(f),()=>{ghost.aim=k;ghost.play(ghost.d.hit)});shoot(1907,cyc(f)+20,e,"thrall",k,160,124,8,11);spot(e,1908,k,124)}}
@@ -1502,7 +1502,7 @@ function makeLate(G, D) {
   // --- finding a plan --------------------------------------------------------------------------------------------------
   // Guess of the ticks still needed. Enemies that stand close together go faster (obligator and venator bow hit several), so getting them there counts
   let AHEAD = 45; const OPEN = 16;
-  const RATE = [30, 30, 5.2, 7.4, 7.3, 8.3, 7.7, 7.7], TUNE = { base: .9, pack: [1, .72, .6], near: .012, group: 0, mino: 1, heal: 0, tight: .06, touch: .06, lost: 40, margin: 4, fill: 1, walk: 1, sure: 1 };          // fill, walk, sure: keep options that walk closer, count the walk to melee reach, count the chance that the last hit does not kill
+  const RATE = [30, 30, 5.2, 7.4, 7.3, 8.3, 7.7, 7.7], TUNE = { base: .9, pack: [1, .72, .6], near: .012, group: 0, mino: 1, heal: 0, tight: .06, touch: .06, line: 0, lost: 40, margin: 4, fill: 1, walk: 1, sure: 1 };          // fill, walk, sure: keep options that walk closer, count the walk to melee reach, count the chance that the last hit does not kill
   let slow = false;                                         // nothing died for a long time: then the minotaur keeps undoing your damage, so it has to go first
   // Will the minotaur heal someone soon? Yes when someone in its reach is (or may be) below 75% by then and you can't be next to it in time. Without this a plan
   // only notices the heal on the tick itself, when it is too late. Also before it comes in: then with the middle gate
@@ -1512,13 +1512,21 @@ function makeLate(G, D) {
     for (let i = 0; i < w && far(a, p) > 2; i++) { const b = T(X(a) + sign(X(p) - X(a)), Y(a) + sign(Y(p) - Y(a))); if (BAD[b]) break; a = b }
     let v = 0; for (let o = 0; o < m; o++) { const c = healable(s, o); if (c <= 0 || (c < 1 && s.risk >> o & 1) || !inSight(s, a, o)) continue; v += TUNE.lost * .9 * c } return v;
   }
+  // How well one obligator thrust (3 tiles in a line, +20% for 2 tiles of an enemy, +40% for 3) can hit two enemies of n and m tiles wide, the second dx, dy further:
+  // 1 = both as hard as possible (in one straight line for two big ones), .5 = 20% short, 0 = 40% short (only a corner shared)
+  const LINE = new Map(); function lined(n, m, dx, dy) {
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) return 0; const key = n * 512 + m * 64 + (dx + 3) * 8 + dy + 3; let v = LINE.get(key); if (v !== undefined) return v; const UP = [0, 1, 1.2, 1.4]; let top = 0;
+    const on = (x, y, w, a, b) => x >= a && x < a + w && y <= b && y > b - w;
+    for (let x = -5; x < 9; x++) for (let y = -8; y < 6; y++) for (const [u, w] of [[1, 0], [0, 1]]) { let p = 0, q = 0; for (let i = 0; i < 3; i++) { p += on(x + u * i, y + w * i, n, 0, 0); q += on(x + u * i, y + w * i, m, dx, dy) } if (p && q) top = Math.max(top, UP[p] + UP[q]) }
+    v = top ? Math.max(0, 1 - (UP[n] + UP[m] - top) / .4) : 0; LINE.set(key, v); return v
+  }
   function guess(s) {
     let v = 0, m = -1, more = 0; const I = s.I;
     if (I[JOINED]) for (let i = 2; i < count; i++) if (s.H[i] > 0) { if (kinds[i] == MINO) m = i; else more++ } if (m >= 0 && more) v += slow ? 10 : TUNE.mino;      // as long as the minotaur lives it heals the others
     for (let i = 0; i < count; i++) { if (s.H[i] <= 0) continue; const k = kinds[i]; let h = s.H[i]; if (m >= 0 && i > 1 && i != m && h < (slow ? 1 : .75) * TYPE[k].hp && far(mid(I[POS + m], 3), mid(I[POS + i], TYPE[k].size)) <= 7) h += (TYPE[k].hp - h) * (slow ? 1 : TUNE.heal); if (i < 2) { v += s.H[i] / RATE[k] + 1.5; continue }
       // together only counts when one attack reaches both: middles 2 tiles apart or less (venator bow), for two big ones better 1 or 0 (obligator: more tiles of both)
-      let c = 0, gap = 99, tight = 0; for (let o = 2; o < count; o++) if (o != i && s.H[o] > 0) { const d = far(mid(I[POS + i], TYPE[k].size), mid(I[POS + o], TYPE[kinds[o]].size)) - 2; if (d < gap) gap = d; if (d <= 0) { c++; if (d < 0 || TYPE[k].size + TYPE[kinds[o]].size < 6) tight = 1 } }
-      v += (h / RATE[k] + .8) * (slow ? 1 : c ? TUNE.pack[Math.min(2, c)] - tight * TUNE.tight : gap < 99 ? Math.min(TUNE.pack[0], TUNE.pack[1] + TUNE.touch + TUNE.near * gap) : TUNE.pack[0]) }
+      let c = 0, gap = 99, tight = 0, line = 0; for (let o = 2; o < count; o++) if (o != i && s.H[o] > 0) { const d = far(mid(I[POS + i], TYPE[k].size), mid(I[POS + o], TYPE[kinds[o]].size)) - 2; if (d < gap) gap = d; if (d <= 0) { c++; if (d < 0 || TYPE[k].size + TYPE[kinds[o]].size < 6) tight = 1; if (TUNE.line) line = Math.max(line, lined(TYPE[k].size, TYPE[kinds[o]].size, X(I[POS + o]) - X(I[POS + i]), Y(I[POS + o]) - Y(I[POS + i]))) } }
+      v += (h / RATE[k] + .8) * (slow ? 1 : c ? TUNE.pack[Math.min(2, c)] - tight * TUNE.tight - line * TUNE.line : gap < 99 ? Math.min(TUNE.pack[0], TUNE.pack[1] + TUNE.touch + TUNE.near * gap) : TUNE.pack[0]) }
     const wait = Math.max(0, I[READY] - I[TICK]); let w = 0; if (TUNE.walk) { w = 99; for (let i = 2; i < count; i++) if (s.H[i] > 0) w = Math.min(w, far(I[P], edge(I[POS + i], TYPE[kinds[i]].size, I[P]))); w = w == 99 ? 0 : Math.max(0, (w - 1) / 2 - wait) * TUNE.walk }      // too far away to be in melee reach by the next attack
     return v * TUNE.base + wait + w + threat(s);
   }
@@ -1790,12 +1798,13 @@ function crew(late){const src=$("solver").textContent+(late?$("late").textConten
   return{hands,fresh(){renew()},end(){off=true;hands.forEach(h=>h.w&&h.w.terminate())},async all(jobs,tick){const out=[];let i=0,done=0;await Promise.all(hands.map(async h=>{while(i<jobs.length&&!off){const k=i++;out[k]=await h(...jobs[k]);tick&&tick(++done/jobs.length)}}));return out}}}
 // --- waves 5 to 11 (late.js)
 const TUNES=[{base:1.3,pack:[1,.72,.63],near:.025,group:6},{base:.9,pack:[1,.88,.77],near:.004,group:6},{base:1.3,pack:[1,.8,.7],near:.012,group:25},{base:.9,pack:[1,.88,.77],near:.025,group:12},{base:1.15,pack:[1,.8,.7],near:.004,group:25},{base:.9,pack:[1,.78,.66],near:.012,group:8},{base:1,pack:[1,.72,.58],near:.012,group:12},{base:1.3,pack:[1,.88,.77],near:.012,group:0}];
+const PLAY={...TUNES[0],line:.08,tight:0};      // the settings while playing with real hits
 const lateSetup=(wave,at,arm)=>({wave,you:at.you,foes:CAST[wave].filter(k=>at[k]).map(k=>[KIND[k],...at[k]]),hurt:arm.safe?1.5:.12,energy:arm.energy,charge:arm.charge,surge:arm.surge,with:arm.with,force:arm.force});
 async function workLate(c,wave,at,arm,go){const v=lateSetup(wave,at,arm),ok=()=>{if(busy!=c)throw Error("stopped")};
-    go("Looking for a plan with average hits...",.02);const wide=[[600,10],[1200,12]],jobs=wide.flatMap(w=>TUNES.map(t=>["plan",[v,...w,t]]));let got=(await c.all(jobs,x=>go("Looking for a plan with average hits...",.02+.33*x))).filter(Boolean).sort((a,b)=>a.val-b.val);ok();
+    go("Looking for a plan with average hits...",.02);const wide=[[600,10,{line:.08,tight:0}],[1200,12,{line:0,tight:.06}]],jobs=wide.flatMap(([w,n,r])=>TUNES.map(t=>["plan",[v,w,n,{...t,...r}]]));let got=(await c.all(jobs,x=>go("Looking for a plan with average hits...",.02+.33*x))).filter(Boolean).sort((a,b)=>a.val-b.val);ok();
     const seen=new Set(),top=[];for(const g of got){const k=g.acts.filter(a=>a.kind).slice(0,3).map(a=>a.t+a.kind+a.i+"@"+a.p).join();if(!seen.has(k)&&top.length<5){seen.add(k);top.push(g)}}// the second best plan has to use another weapon or target in its first three attacks
     const sig=g=>(g.acts||[]).filter(a=>a.kind).slice(0,3).map(a=>a.kind+a.i).join();for(const g of got){if(top.filter(x=>sig(x)!=sig(top[0])).length>=2)break;if(!top.includes(g)&&top.every(x=>sig(x)!=sig(g)))top.push(g)}if(!top.length)top.push({acts:null});
-    const WIDE=150,test=async(l,from,n,w,a,b)=>{const js=l.flatMap(g=>Array.from({length:n},(_,i)=>["runs",[v,from+i,1,w,g.acts,TUNES[0]]])),r=(await c.all(js,x=>go("Playing it with real hits...",a+(b-a)*x))).flat();ok();return l.map((g,i)=>r.slice(i*n,i*n+n))};
+    const WIDE=150,test=async(l,from,n,w,a,b)=>{const js=l.flatMap(g=>Array.from({length:n},(_,i)=>["runs",[v,from+i,1,w,g.acts,PLAY]])),r=(await c.all(js,x=>go("Playing it with real hits...",a+(b-a)*x))).flat();ok();return l.map((g,i)=>r.slice(i*n,i*n+n))};
     const score=r=>r.reduce((s,x)=>s+x[0]+v.hurt*x[1],0)/r.length,first=await test(top,0,12,60,.35,.5);rank=top.map((g,i)=>[score(first[i]),g]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
     // the best two that start differently play the same 40 runs, the winner plays 40 more
     const duel=[rank[0],rank.find(g=>sig(g)!=sig(rank[0]))].filter(Boolean),half1=await test(duel,100,40,WIDE,.5,.8);let pair=duel.map((g,i)=>[score(half1[i]),g,half1[i]]).sort((a,b)=>a[0]-b[0]);if(pair[1]&&!pair[1][2].some(r=>r[0]<900))pair.pop();
@@ -1804,7 +1813,7 @@ async function workLate(c,wave,at,arm,go){const v=lateSetup(wave,at,arm),ok=()=>
       const ends=fine.map(r=>r[0]).sort((a,b)=>a-b),pc=q=>+(ends[Math.floor(q*ends.length)]*.6).toFixed(1),half=ends[ends.length>>1],calm=fine.filter(r=>!r[3]),from=calm.length?calm:fine,took=fine.map(r=>r[1]);
       return{usual:from.slice().sort((a,b)=>Math.abs(a[0]-half)-Math.abs(b[0]-half)||a[1]-b[1])[0],fast:from.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1])[0],
         info:{late:true,wave,average:ends.reduce((a,b)=>a+b)/ends.length*.6,spread:[pc(.01),pc(.1),pc(.5),pc(.9)],tries:all.length,stuck:all.length-fine.length,healed:fine.filter(r=>r[3]>10).length,mino:wave>6,took:took.reduce((a,b)=>a+b)/took.length,clean:took.filter(x=>x<.01).length/took.length,before40:ends.filter(e=>e<=66).length/ends.length,start:at.you+"",spawn:at,energy:arm.energy,charge:arm.charge,surge:arm.surge,safe:!!arm.safe,force:!!arm.force,specs:most(arm),steps:[]}}};
-    const A=tell2(all),B=pair[1]&&tell2(pair[1][2]);go("Playing it with real hits...",.97);const [u,f,o]=await c.all([[A.usual,best],[A.fast,best],...(B?[[B.usual,pair[1]]]:[])].map(([r,g])=>["show",[v,r[2],WIDE,g[1].acts,TUNES[0]]]));ok();
+    const A=tell2(all),B=pair[1]&&tell2(pair[1][2]);go("Playing it with real hits...",.97);const [u,f,o]=await c.all([[A.usual,best],[A.fast,best],...(B?[[B.usual,pair[1]]]:[])].map(([r,g])=>["show",[v,r[2],WIDE,g[1].acts,PLAY]]));ok();
     const avg=A.info.average,made=(r,n,about,solve)=>({name:title(wave,at)+": "+n,time:r.end*.6,ticks:film(r,wave,at),order:r.order,solve,about}),list=[made(u,"usual run",`A usual run: ${(u.end*.6).toFixed(1)}s. The average of ${all.length} runs is ${avg.toFixed(1)}s.`,A.info),made(f,"fastest run",`${(f.end*.6).toFixed(1)}s, the fastest of ${all.length} runs. The average is ${avg.toFixed(1)}s.`,A.info)];
     // compared over the same 40 runs, so luck with the hits counts less
     if(B){const same=tell2(best[2]).info,d=B.info.average-same.average,h=B.info.took-same.took;list.push(made(o,"second best plan",`Another way to start. Over the same 40 runs it was ${Math.abs(d)<.05?"as fast as":Math.abs(d).toFixed(1)+"s "+(d>0?"slower":"faster")+" than"} the best plan on average${Math.abs(h)>=.5?` and lost ${Math.abs(h).toFixed(1)} HP ${h>0?"more":"less"}`:""}. This is a usual run of it: ${(o.end*.6).toFixed(1)}s.`,{...B.info,second:true}))}
