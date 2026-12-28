@@ -40,6 +40,9 @@ button:focus-visible,select:focus-visible,.c:focus-visible{outline:3px solid #ff
 #order{margin-top:18px}#order h2{font-size:21px;margin:0 0 2px}#order p{margin:0 0 8px;color:var(--soft)}#order ol{margin:0;padding:0;list-style:none}
 #order li{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:2px 16px;padding:7px 0;border-top:1px solid var(--line)}#order li span{color:var(--soft)}#order li small{display:block;font-size:15px;color:var(--soft)}
 @media(max-width:620px){#order li{grid-template-columns:minmax(0,1fr)}}
+#game{position:relative;grid-column:1/-1;height:min(82vh,64vw);min-height:360px;background:#000;border-radius:6px;overflow:hidden}#game[hidden]{display:none}#game canvas{position:absolute;inset:0;width:100%;height:100%}#game .g2{outline:none;cursor:grab}#game .g2:active{cursor:grabbing}
+#game p{position:absolute;left:0;right:0;top:42%;margin:0;padding:0 24px;text-align:center}#game .opt{position:absolute;left:8px;top:26px;display:flex;gap:6px;opacity:.35;transition:opacity .15s}#game:hover .opt,#game .opt:focus-within{opacity:1}#game .opt button{min-height:32px;padding:0 10px;font-size:14px}#game .opt button[aria-pressed=true]{outline:2px solid var(--go)}
+#top.three #map{display:none}#top.three>section{grid-column:1/-1}#top.three #say{min-height:0}#three[aria-pressed=true]{outline:3px solid var(--go);outline-offset:-3px}#game:fullscreen{height:100vh;border-radius:0}
 </style></head><body><main>
 <header><h1 id="name"></h1><p id="about"></p></header>
 <section id="setup" hidden><div class="row" id="waves"><button data-wave="1">Wave 1: serpent</button><button data-wave="2">Wave 2: one jav</button><button data-wave="3">Wave 3: two javs</button><button data-wave="4">Wave 4: manticore</button><button data-wave="5">Wave 5</button><button data-wave="6">Wave 6</button><button data-wave="7">Wave 7</button><button data-wave="8">Wave 8</button><button data-wave="9">Wave 9</button><button data-wave="10">Wave 10</button><button data-wave="11">Wave 11</button></div><p id="help"></p>
@@ -47,8 +50,10 @@ button:focus-visible,select:focus-visible,.c:focus-visible{outline:3px solid #ff
 <label id="energy">Spec energy <input type="number" min="0" max="100" step="5" value="0" inputmode="numeric" aria-label="Spec energy at the start of the wave, 0 to 100">%</label><label id="charge">Death Charge <select aria-label="Death Charge available"><option value="0">not available</option><option value="2">available</option></select></label><label id="surge"><input type="checkbox"> Surge pot available</label><label id="safe">Avoid damage <select aria-label="Avoid damage"><option value="0">no</option><option value="1">yes</option></select></label><label id="with" hidden>with <select aria-label="Spec weapons"><option value="cd">claws or Dinh's</option><option value="c">claws only</option><option value="d">Dinh's only</option></select></label><label id="force" hidden><input type="checkbox"> Default start (northwest pillar)</label><button id="solve">Solve</button><button id="again" hidden>Solve again</button><button id="all"></button><button id="cancel">Cancel</button></div><p id="state" aria-live="polite"></p><progress id="bar" max="1" value="0" hidden></progress>
 <details id="saved"><summary id="savedsum">Saved solves</summary><p id="lost" class="warn">This window can't keep saves after you close it. Save them to a file.</p><div class="row"><label><input type="checkbox" id="every"> Show every wave and starting tile</label><button id="export">Save to a file</button><button id="import">Add from a file</button><button id="old" hidden>Remove old ones</button><input type="file" id="file" accept=".json,application/json" hidden></div><div class="scroll"><table id="list"></table></div></details></section>
 <div id="top"><svg id="map" role="img" aria-label="Arena map with the position of everyone on this tick"></svg>
+<div id="game" hidden><canvas class="g3"></canvas><canvas class="g2" tabindex="0" role="img" aria-label="The replay as you would see it in the game. Drag or use the arrow keys to turn the camera, scroll to zoom."></canvas><div class="opt"><button id="full">Full screen</button><button id="tiles" aria-pressed="false">Tile markers</button><button id="glass" aria-pressed="true">See through pillars</button></div><p id="load"></p></div>
 <section><div id="now"><span id="tick"></span><span id="time"></span></div><div id="say" aria-live="polite"></div><div id="bars"></div>
 <nav><button id="play">Play</button><button id="back" aria-label="One tick back">&#9664; 1</button><button id="next" aria-label="One tick forward">1 &#9654;</button><button id="first">Restart</button><button id="new">New spawn</button>
+<button id="three" aria-pressed="false">3D view</button>
 <select id="speed" aria-label="Playback speed"><option value="600">Game speed</option><option value="1200" selected>Half speed</option><option value="2400">Quarter speed</option></select>
 <select id="view" aria-label="Map view"><option value="near">Zoomed in</option><option value="all">Whole arena</option></select><select id="pick" aria-label="Solution"></select></nav>
 <p id="keys">Space plays, arrow keys step one tick. Click any tick below to jump to it.</p></section></div>
@@ -58,6 +63,7 @@ button:focus-visible,select:focus-visible,.c:focus-visible{outline:3px solid #ff
 <li>Specs cost 50 energy each, claws or Dinh's. The energy you fill in is what you have when the wave starts. The 10% that comes back every 30 seconds is not counted, because the page can't know when your next 10% comes. Claws land one tick after the swing's normal tick, because their last two hits do. Dinh's hits its target twice and everything else once if its south-west tile is within 5 tiles of you and no pillar or wall is in between. That is how the game's own scripts pick NPCs in an area, and it matches what you see in game. The solver first finds the best order without specs, then puts the specs where they save most time.</li>
 <li>Death Charge is the upgraded one from Yama: 15% for each of the first 2 kills within a minute of casting. The surge potion gives 25%, once every 5 minutes. Energy never goes above 100% (OSRS Wiki). Assumed: both take one tick's click and don't delay your attack, the energy is there one tick after the killing hit lands, and a kill by your thrall's hit doesn't count. You cast and drink on a tick without another click, only once all of its energy fits (Death Charge at 70% or lower, the potion at 75% or lower), and only if it gives you a spec you otherwise couldn't do.</li>
 <li>Every solve is saved in this browser under its exact inputs: wave, starting tile, spawns, energy, Death Charge, surge pot and spec weapons. Two javs the other way round count as the same spawn. Clearing your browser data removes them, a saved file doesn't.</li>
+<li>3D view: same replay, drawn with the models, animations and effects of the game itself. The clicks are worked out from the solve: it shows one possible way to click it, spread over the 0.6 seconds before each tick, and a gear switch is up to 10 clicks inside one tick. Assumed: your backpack layout, where the thrall floats, and that your HP orb stays at 99. A hit you didn't pray shows "?", because the solve doesn't roll that damage. Frem attacks only show when they are in the solve.</li>
 <li>The shadow on the melee frem always comes first and kills it. The frems start in the centre.</li>
 <li>The order is one simple rule per situation, not a perfect answer for every exact HP. The solver tries many orders, but cannot prove that nothing is faster.</li>
 <li>Attacking while you run: if you click attack from out of range, you follow the game's path and hit on the tick you come into range. The solver uses this where it saves time (a twisted bow from 12 tiles away, for example), but not where you could also have stopped a tile earlier. In all other cases you stand still at least one tick before you attack.</li>
@@ -1022,6 +1028,306 @@ function makeSolver(D, WALL, small) {
 }
 if (typeof module != "undefined") module.exports = makeSolver;
 </script>
+<script type="text/plain" id="view3d">/* The drawing part of the 3D view: reads the pack, draws the arena and everything that moves. Own WebGL code, no library */
+"use strict";
+const Pal=(()=>{const o=new Uint8Array(65536*3);for(let v=0;v<65536;v++){const h=(v>>10)/64+.0078125,s=(v>>7&7)/8+.0625,l=(v&127)/128,q=l<.5?l*(1+s):l+s-l*s,p=2*l-q;[h+1/3,h,h-1/3].forEach((t,k)=>{t=(t+1)%1;const x=6*t<1?p+(q-p)*6*t:2*t<1?q:3*t<2?p+(q-p)*(2/3-t)*6:p;o[v*3+k]=Math.min(255,Math.max(0,x)**.8*256)})}return o})();
+async function unpack(b64){
+  const z=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)),raw=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(),n=new DataView(raw).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,n))),T={i1:Int8Array,u1:Uint8Array,i2:Int16Array,u2:Uint16Array,f4:Float32Array};
+  return {head,get:i=>{const[t,at,len]=head.arrays[i];return new T[t](raw,4+n+at,len)}};
+}
+const STRIDE=28;                                                              // place 3f, color 4b, texture place 2f, texture + nearer 2h
+class Heap{                                                                   // triangles on their way to the graphics card
+  constructor(n){this.room(n);this.n=0}
+  room(n){const b=new ArrayBuffer(n*STRIDE);if(this.b)new Uint8Array(b).set(new Uint8Array(this.b));this.b=b;this.f=new Float32Array(b);this.u=new Uint8Array(b);this.h=new Int16Array(b);this.max=n}
+  v(x,y,z,r,g,b,a,u,v,t,p){if(this.n>=this.max)this.room(this.max*2);const i=this.n++*7,k=i*4;this.f[i]=x;this.f[i+1]=y;this.f[i+2]=z;this.u[k+12]=r;this.u[k+13]=g;this.u[k+14]=b;this.u[k+15]=a;this.f[i+4]=u;this.f[i+5]=v;this.h[i*2+12]=t;this.h[i*2+13]=p}
+}
+class Stage{
+  constructor(canvas,pack){
+    this.c=canvas;this.pack=pack;const g=this.g=canvas.getContext("webgl2",{antialias:true,alpha:false,preserveDrawingBuffer:true});if(!g)throw Error("no WebGL2");
+    const sh=(t,s)=>{const x=g.createShader(t);g.shaderSource(x,s);g.compileShader(x);if(!g.getShaderParameter(x,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(x));return x},p=this.p=g.createProgram();
+    g.attachShader(p,sh(g.VERTEX_SHADER,`#version 300 es
+layout(location=0)in vec3 P;layout(location=1)in vec4 C;layout(location=2)in vec2 U;layout(location=3)in vec2 T;uniform mat4 M;out vec4 c;out vec2 u;flat out int t;void main(){gl_Position=M*vec4(P,1.);gl_Position.z-=T.y*.6;c=C;u=U;t=int(T.x);}`));
+    g.attachShader(p,sh(g.FRAGMENT_SHADER,`#version 300 es
+precision highp float;precision highp sampler2DArray;in vec4 c;in vec2 u;flat in int t;uniform sampler2DArray S;uniform float now,fade;uniform vec2 slide[32];out vec4 o;void main(){o=c;if(t>0){vec4 q=texture(S,vec3(u+slide[t]*now,float(t-1)));if(q.a<.5)discard;o=vec4(q.rgb*c.rgb,c.a);}o.a*=fade;if(o.a<.01)discard;}`));
+    g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));g.useProgram(p);this.uM=g.getUniformLocation(p,"M");this.uN=g.getUniformLocation(p,"now");this.uF=g.getUniformLocation(p,"fade");g.uniform1f(this.uF,1);
+    const H=pack.head,n=H.textures.length;g.bindTexture(g.TEXTURE_2D_ARRAY,g.createTexture());g.texImage3D(g.TEXTURE_2D_ARRAY,0,g.RGBA8,128,128,Math.max(1,n),0,g.RGBA,g.UNSIGNED_BYTE,null);
+    H.textures.forEach((t,i)=>{g.texSubImage3D(g.TEXTURE_2D_ARRAY,0,0,0,i,128,128,1,g.RGBA,g.UNSIGNED_BYTE,pack.get(t.px));g.uniform2f(g.getUniformLocation(p,`slide[${i+1}]`),t.dx,t.dy)});g.generateMipmap(g.TEXTURE_2D_ARRAY);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
+    g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.enable(g.CULL_FACE);g.cullFace(g.BACK);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);
+    const solid=new Heap(1900000),clear=new Heap(30000),G=H.ground,gp=pack.get(G.p),gc=pack.get(G.c),gt=pack.get(G.t),gu=pack.get(G.u);
+    for(let i=0;i<gt.length;i++)solid.v(gp[i*3],gp[i*3+1],gp[i*3+2],gc[i*3],gc[i*3+1],gc[i*3+2],255,gu[i*2],gu[i*2+1],gt[i],0);
+    const at=pack.get(H.places),big=new Set(H.pillars);this.pillars=[];for(let i=0;i<at.length;i+=4)if(big.has(i/4)){const h=new Heap(6000),m=H.meshes[at[i]];this.put(h,h,this.shape(m),pack.get(m.p),at[i+1],at[i+2],at[i+3]);this.pillars.push({x:at[i+1],y:at[i+2],z:at[i+3],...this.buffer(h,g.STATIC_DRAW),see:1})}else this.put(solid,clear,this.shape(H.meshes[at[i]]),pack.get(H.meshes[at[i]].p),at[i+1],at[i+2],at[i+3]);
+    this.still=[solid,clear].map(h=>this.buffer(h,g.STATIC_DRAW));this.move=[new Heap(60000),new Heap(6000)];this.moveB=this.move.map(()=>this.buffer(null));
+  }
+  buffer(h,how){const g=this.g,a=g.createVertexArray(),b=g.createBuffer();g.bindVertexArray(a);g.bindBuffer(g.ARRAY_BUFFER,b);if(h)g.bufferData(g.ARRAY_BUFFER,h.u.subarray(0,h.n*STRIDE),how);[[3,g.FLOAT,false,0],[4,g.UNSIGNED_BYTE,true,12],[2,g.FLOAT,false,16],[2,g.SHORT,false,24]].forEach(([n,t,z,o],i)=>{g.enableVertexAttribArray(i);g.vertexAttribPointer(i,n,t,z,STRIDE,o)});return {a,b,n:h?h.n:0}}
+  shape(m){                                                                   // what never changes about a model
+    if(m.S)return m.S;const q=this.pack,f=q.get(m.f),c=q.get(m.c),n=f.length,t=m.t!==undefined?q.get(m.t):null,rgb=new Uint8Array(n*3);
+    for(let i=0;i<n;i++){const v=c[i];if(t&&t[i/3|0])rgb.fill(Math.min(255,v*2),i*3,i*3+3);else{rgb[i*3]=Pal[v*3];rgb[i*3+1]=Pal[v*3+1];rgb[i*3+2]=Pal[v*3+2]}}
+    return m.S={f,rgb,n,t,u:t?q.get(m.u):null,a:m.a!==undefined?q.get(m.a):null,p:m.q!==undefined?q.get(m.q):null};
+  }
+  put(solid,clear,S,P,x,y,z,turn,sx=1,sy=1,alpha=null,tall=0){                // turn: 0 looks south, counted like the game (2048 = full circle)
+    const{f,rgb,n,t,u,p}=S,a=alpha||S.a;let s=0,c=1;if(turn!==undefined){s=Math.sin(turn*Math.PI/1024);c=Math.cos(turn*Math.PI/1024)}
+    for(let i=0;i<n;i+=3){const k=i/3,al=a?255-a[k]:255;if(al<3)continue;const h=al<255?clear:solid,tx=t?t[k]:0,pr=p?p[k]:0;
+      for(let j=i;j<i+3;j++){const v=f[j]*3,X=P[v]*sx,Z=P[v+2]*sx;h.v(x+Z*s+X*c,y+P[v+1]*sy-tall,z+Z*c-X*s,rgb[j*3],rgb[j*3+1],rgb[j*3+2],al,u?u[j*2]:0,u?u[j*2+1]:0,tx,pr)}}
+  }
+  camera(x,y,z,pitch,yaw,far,scale){                                          // looks at x y z like the game: pitch and yaw in 2048 parts, far: distance, scale: pixels per unit at distance 1
+    const W=this.c.width,H=this.c.height,a=pitch*Math.PI/1024,b=yaw*Math.PI/1024,sp=Math.sin(a),cp=Math.cos(a),sy=Math.sin(b),cy=Math.cos(b),ex=x+Math.sin(b)*cp*far,ey=y-sp*far,ez=z-Math.cos(b)*cp*far;
+    // right, down and forward of the camera
+    const R=[cy,0,sy],F=[-sy*cp,sp,cy*cp],D=[sy*sp,cp,-cy*sp],d=(v)=>-(v[0]*ex+v[1]*ey+v[2]*ez),ax=2*scale/W,ay=-2*scale/H,n=50,f=16000,A=(f+n)/(f-n),B=-2*f*n/(f-n);
+    this.M=new Float32Array([R[0]*ax,D[0]*ay,F[0]*A,F[0],R[1]*ax,D[1]*ay,F[1]*A,F[1],R[2]*ax,D[2]*ay,F[2]*A,F[2],d(R)*ax,d(D)*ay,d(F)*A+B,d(F)]);this.eye=[ex,ey,ez];
+  }
+  at(x,y,z){const m=this.M,w=m[3]*x+m[7]*y+m[11]*z+m[15];if(w<50)return null;return[(1+(m[0]*x+m[4]*y+m[8]*z+m[12])/w)*this.c.width/2,(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/w)*this.c.height/2,w]}
+  behind(p,x,y,z){                                                            // is this pillar between the camera and that place (a thin shaft with a wide top)
+    const e=this.eye;for(let k=1;k<48;k++){const f=k/48,h=p.y-(e[1]+(y-e[1])*f);if(h<0||h>960)continue;const w=h>600||h<110?215:105;if(Math.abs(e[0]+(x-e[0])*f-p.x)<w&&Math.abs(e[2]+(z-e[2])*f-p.z)<w)return true}return false}
+  begin(){for(const h of this.move)h.n=0}
+  draw(now){
+    const g=this.g;g.viewport(0,0,this.c.width,this.c.height);g.clearColor(0,0,0,1);g.disable(g.BLEND);g.depthMask(true);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.uniformMatrix4fv(this.uM,false,this.M);g.uniform1f(this.uN,now);
+    this.move.forEach((h,i)=>{const b=this.moveB[i];g.bindBuffer(g.ARRAY_BUFFER,b.b);g.bufferData(g.ARRAY_BUFFER,h.u.subarray(0,h.n*STRIDE),g.DYNAMIC_DRAW);b.n=h.n});
+    const go=b=>{if(b.n){g.bindVertexArray(b.a);g.drawArrays(g.TRIANGLES,0,b.n)}};go(this.still[0]);for(const p of this.pillars)if(p.see>.98)go(p);go(this.moveB[0]);g.enable(g.BLEND);g.depthMask(false);go(this.still[1]);go(this.moveB[1]);g.depthMask(true);
+    for(const p of this.pillars)if(p.see<=.98){g.colorMask(false,false,false,false);go(p);g.colorMask(true,true,true,true);g.uniform1f(this.uF,p.see);go(p);g.uniform1f(this.uF,1)}
+  }
+}
+
+/* What happens on every 20 ms step of a replay, by the rules of the game client: walking queue, turning, animations, projectiles, hitsplats, and where you click */
+"use strict";
+const SIN=new Int32Array(2048),COS=new Int32Array(2048);for(let i=0;i<2048;i++){SIN[i]=65536*Math.sin(i*Math.PI/1024);COS[i]=65536*Math.cos(i*Math.PI/1024)}
+const WALLX=[[[0,13],[15,19],[21,34]],[[0,9],[25,34]],[[0,7],[27,34]],[[0,5],[29,34]],[[0,4],[30,34]],[[0,3],[31,34]],[[0,3],[31,34]],[[0,2],[32,34]],[[0,2],[32,34]],[[0,1],[33,34]],[[0,1],[33,34]],[[0,1],[32,34]],[[0,1],[31,34]],[[31,34]],[[31,34]],[[0,1],[31,34]],[[0,1],[31,34]],[[0,1],[31,34]],[[0,1],[31,34]],[[31,34]],[[31,34]],[[0,1],[31,34]],[[0,1],[32,34]],[[0,1],[33,34]],[[0,1],[33,34]],[[0,2],[32,34]],[[0,2],[32,34]],[[0,3],[31,34]],[[0,3],[31,34]],[[0,4],[30,34]],[[0,5],[29,34]],[[0,7],[27,34]],[[0,9],[25,34]],[[0,13],[15,19],[21,34]]];
+const FREE=new Uint8Array(1156).fill(1);WALLX.forEach((l,y)=>l.forEach(([a,b])=>{for(let x=a;x<b;x++)FREE[x+34*y]=0}));for(const p of [[8,8],[23,8],[8,23],[23,23]])for(let y=0;y<3;y++)for(let x=0;x<3;x++)FREE[p[0]+x+34*(p[1]+y)]=0;
+const open=(x,y)=>x>=0&&y>=0&&x<34&&y<34&&FREE[x+34*y]===1;
+function way(a,b){                                                            // the path the game makes when you click tile b (west, east, south, north, then diagonal)
+  const D=[[-1,0],[1,0],[0,1],[0,-1],[-1,1],[1,1],[-1,-1],[1,-1]],from=new Int16Array(1156).fill(-1),q=[a[0]+34*a[1]],end=b[0]+34*b[1];from[q[0]]=q[0];
+  for(let i=0;i<q.length&&from[end]<0;i++){const x=q[i]%34,y=q[i]/34|0;for(const[u,v]of D){const n=x+u+34*(y+v);if(!open(x+u,y+v)||from[n]>=0||(u&&v&&(!open(x+u,y)||!open(x,y+v))))continue;from[n]=q[i];q.push(n)}}
+  if(from[end]<0)return[];const o=[];for(let n=end;n!=q[0];n=from[n])o.push([n%34,n/34|0]);return o.reverse()}
+const px=(x,n=1)=>(16+x)*128+n*64,pz=(y,n=1)=>(51-y)*128+n*64;                  // sim tile (y goes down, NPCs: their southwest tile) to a place in the world
+const kindOf=k=>k.replace(/\d$/,"");
+
+class Poser{                                                                  // gives a model the pose of one moment
+  constructor(pack){this.p=pack;this.H=pack.head;this.s={}}
+  seq(i){const q=this.H.seqs[i];if(!q||q.ready)return q;const g=n=>this.p.get(n);if(q.nb){q.T=g(q.turn);q.V=g(q.move);q.time=q.all}else{q.A=g(q.at);q.K=g(q.k);q.D=g(q.d);q.time=q.len.reduce((a,b)=>a+b,0);const b=this.H.bases[q.base];if(!b.L){const n=g(b.n),l=g(b.l);b.T=g(b.t);b.L=[];let o=0;for(const c of n){b.L.push(l.subarray(o,o+c));o+=c}}q.B=b;if(q.mix)q.in=new Set(q.mix)}q.ready=true;return q}
+  model(m){if(m.g)return m;const g=n=>this.p.get(n),vs=g(m.vs);m.P=g(m.p);m.g=[];vs.forEach((v,i)=>{if(v<255)(m.g[v]=m.g[v]||[]).push(i)});if(m.fs!==undefined){m.fg=[];g(m.fs).forEach((v,i)=>{if(v<255)(m.fg[v]=m.fg[v]||[]).push(i)})}if(m.bi!==undefined){m.BI=g(m.bi);m.BW=g(m.bw)}m.A0=m.a!==undefined?g(m.a):null;m.out=new Float32Array(m.P.length);m.I=new Int32Array(m.P.length);m.AA=new Uint8Array(m.fs!==undefined?g(m.fs).length:0);return m}
+  frame(q,time){if(q.nb)return time;let f=0;while(f<q.len.length-1&&time>=q.len[f]){time-=q.len[f];f++}return f}
+  pose(m,id,time,walk,wtime){                                                 // time: steps of 20 ms since it began; walk: legs of a second animation when both play
+    m=this.model(m);const q=this.seq(id),w=walk>=0?this.seq(walk):null;m.now=m.A0;if(!q){for(let i=0;i<m.P.length;i++)m.out[i]=m.P[i];return m}
+    if(m.fg){if(m.A0)m.AA.set(m.A0);else m.AA.fill(0);m.now=m.AA}
+    if(q.nb){this.bones(m,q,time);return m}
+    m.I.set(m.P);this.bend(m,q,this.frame(q,time),w&&q.in&&!w.nb?k=>!q.in.has(k):null);if(w&&q.in&&!w.nb)this.bend(m,w,this.frame(w,wtime),k=>q.in.has(k));for(let i=0;i<m.I.length;i++)m.out[i]=m.I[i];return m}
+  bend(m,q,f,use){const P=m.I,B=q.B,K=q.K,D=q.D;let ox=0,oy=0,oz=0;
+    for(let i=q.A[f];i<q.A[f+1];i++){const k=K[i],t=B.T[k],dx=D[i*3],dy=D[i*3+1],dz=D[i*3+2],L=B.L[k];if(use&&t&&!use(k))continue;
+      if(t===0){let n=0,x=0,y=0,z=0;for(const l of L)for(const v of m.g[l]||[]){x+=P[v*3];y+=P[v*3+1];z+=P[v*3+2];n++}if(n){ox=dx+(x/n|0);oy=dy+(y/n|0);oz=dz+(z/n|0)}else{ox=dx;oy=dy;oz=dz}}
+      else if(t===5){if(m.fg)for(const l of L)for(const c of m.fg[l]||[])m.AA[c]=Math.max(0,Math.min(255,m.AA[c]+dx*8))}
+      else for(const l of L)for(const v of m.g[l]||[]){const i=v*3;if(t===1){P[i]+=dx;P[i+1]+=dy;P[i+2]+=dz}
+        else if(t===3){P[i]=ox+((P[i]-ox)*dx/128|0);P[i+1]=oy+((P[i+1]-oy)*dy/128|0);P[i+2]=oz+((P[i+2]-oz)*dz/128|0)}
+        else if(t===2){let x=P[i]-ox,y=P[i+1]-oy,z=P[i+2]-oz,s,c,u;const rx=(dx&255)*8,ry=(dy&255)*8,rz=(dz&255)*8;if(rz){s=SIN[rz];c=COS[rz];u=y*s+x*c>>16;y=y*c-x*s>>16;x=u}if(rx){s=SIN[rx];c=COS[rx];u=y*c-z*s>>16;z=y*s+z*c>>16;y=u}if(ry){s=SIN[ry];c=COS[ry];u=z*s+x*c>>16;z=z*c-x*s>>16;x=u}P[i]=x+ox;P[i+1]=y+oy;P[i+2]=z+oz}}}}
+  bones(m,q,time){const f=Math.min(q.n-1,time/q.every),a=f|0,b=Math.min(q.n-1,a+1),r=f-a,nb=q.nb,T=q.T,V=q.V,M=this.M=this.M||new Float32Array(256*12);
+    for(let k=0;k<nb;k++){const i=(a*nb+k)*9,j=(b*nb+k)*9,o=k*12;for(let c=0;c<9;c++)M[o+c]=(T[i+c]*(1-r)+T[j+c]*r)/8192;const u=(a*nb+k)*3,v=(b*nb+k)*3;for(let c=0;c<3;c++)M[o+9+c]=(V[u+c]*(1-r)+V[v+c]*r)/8}
+    const P=m.P,O=m.out,n=m.bn;if(!m.BI){for(let i=0;i<P.length;i++)O[i]=P[i];return}
+    for(let v=0,c=P.length/3;v<c;v++){let x=0,y=0,z=0,w=0;const X=P[v*3],Y=P[v*3+1],Z=P[v*3+2];for(let j=v*n;j<v*n+n;j++){const g=m.BW[j];if(!g||m.BI[j]>=nb)continue;const o=m.BI[j]*12;x+=g*(X*M[o]+Y*M[o+3]+Z*M[o+6]+M[o+9]);y+=g*(X*M[o+1]+Y*M[o+4]+Z*M[o+7]+M[o+10]);z+=g*(X*M[o+2]+Y*M[o+5]+Z*M[o+8]+M[o+11]);w+=g}
+      if(w){O[v*3]=x/w;O[v*3+1]=y/w;O[v*3+2]=z/w}else{O[v*3]=X;O[v*3+1]=Y;O[v*3+2]=Z}}
+    if(q.fade&&m.fg)for(const l in q.fade)for(const c of m.fg[l]||[])m.AA[c]=Math.max(0,Math.min(255,m.AA[c]+q.fade[l][a]))}
+}
+
+class Actor{
+  constructor(P,k,size,n){this.P=P;this.k=k;this.size=size;this.path=[];this.anim=-1;this.at=0;this.wait=0;this.lock=0;this.move=-1;this.mt=0;this.stretch=0;this.rot=0;this.to=0;this.face=null;this.speed=32;this.X=new Float32Array(n);this.Z=new Float32Array(n);this.R=new Int16Array(n);this.A=new Int32Array(n).fill(-1);this.F=new Int16Array(n);this.M=new Int32Array(n).fill(-1);this.MF=new Int16Array(n);this.on=new Uint8Array(n);this.live=false;this.set={}}
+  put(x,y){this.x=px(x,this.size);this.z=pz(y,this.size);this.path=[]}
+  step(x,y,run){const q=this.anim>=0&&this.P.seq(this.anim);if(q&&(q.after??(q.in?2:0))===1)this.anim=-1;this.path.push([px(x,this.size),pz(y,this.size),run]);if(this.path.length>9)this.path.shift()}
+  play(id){if(id==null||id<0||!this.P.seq(id))return;const q=this.P.seq(id),o=this.anim>=0?this.P.seq(this.anim):null;if(this.anim===id){if((q.again??2)===1){this.at=0}else return}else if(!o||(q.pri??5)>=(o.pri??5)){this.anim=id;this.at=0}else return;this.lock=this.path.length;this.fresh=true}
+  tick(c){
+    const S=this.set,q=this.anim>=0?this.P.seq(this.anim):null;let mv=S.stand;
+    if(!this.path.length)this.stretch=0;
+    else if(q&&(this.lock>0?(q.walk??(q.in?2:0)):(q.after??(q.in?2:0)))===0)this.stretch++;
+    else{const[dx,dz,run]=this.path[0],x=this.x,z=this.z;this.to=x<dx?z<dz?1280:z>dz?1792:1536:x>dx?z<dz?768:z>dz?256:512:z<dz?1024:0;let d=this.to-this.rot&2047;if(d>1024)d-=2048;mv=S.walk;let v=4;
+      if(this.rot!==this.to&&!this.face&&this.speed)v=2;if(this.path.length>2)v=6;if(this.path.length>3)v=8;if(this.stretch>0&&this.path.length>1){v=8;this.stretch--}if(run)v*=2;if(v>=8&&S.run!=null)mv=S.run;
+      this.x=x<dx?Math.min(dx,x+v):Math.max(dx,x-v);this.z=z<dz?Math.min(dz,z+v):Math.max(dz,z-v);if(this.x===dx&&this.z===dz){this.path.shift();if(this.lock>0)this.lock--}}
+    if(this.face){const f=this.face();if(f){const a=this.x-f[0],b=this.z-f[1];if(a||b)this.to=Math.round(Math.atan2(a,b)*325.949)&2047}}
+    const d=this.to-this.rot&2047;if(d){if(d<this.speed||d>2048-this.speed)this.rot=this.to;else this.rot=this.rot+(d>1024?-this.speed:this.speed)&2047}
+    if(mv!==this.move){this.move=mv;this.mt=0}else{const w=this.P.seq(mv);this.mt++;if(w&&this.mt>=w.time)this.mt=0}
+    if(this.anim>=0){if(this.fresh)this.fresh=false;else this.at++;const a=this.P.seq(this.anim);if(this.at>=a.time){if(a.step>0&&!this.stay){this.at=0}else if(this.stay)this.at=a.time-1;else this.anim=-1}}
+    this.X[c]=this.x;this.Z[c]=this.z;this.R[c]=this.rot;this.A[c]=this.anim;this.F[c]=this.at;this.M[c]=this.move;this.MF[c]=this.mt;this.on[c]=this.live?1:0}
+}
+
+const STYLE={magic:0,ranged:1,melee:2};
+function bake(P,run,tool){                                                    // tool: what the page knows: size, full HP, orb style, orbs above a manticore, prayer of a tick, is this a manticore
+  const T=run.ticks,H=P.H,N=T.length*30+90,out={n:N,actors:{},shots:[],spots:[],splats:[],bars:{},wear:[],clicks:[],text:[],pray:[],gone:{},over:[]},foes=H.foes,cyc=i=>i*30;
+  const type=k=>tool.manti(k)?"mant":kindOf(k),keys=[...new Set(T.flatMap(s=>Object.keys(s.pos)))].filter(k=>T.some(s=>s.hp[k]>0));
+  const you=out.actors.you=new Actor(P,"you",1,N);you.put(...T[0].you);you.live=true;
+  for(const k of keys){const d=foes[type(k)],a=out.actors[k]=new Actor(P,k,d.size,N);a.d=d;a.set={stand:d.stand,walk:d.walk};a.speed=d.turn;a.face=()=>[you.x,you.z]}
+  const ghost=T.some(s=>s.splats.some(q=>q[2]=="thrall"))?out.actors.thrall=new Actor(P,"thrall",1,N):null;if(ghost){const d=foes.thrall;ghost.d=d;ghost.set={stand:d.stand,walk:d.walk,run:d.walk};ghost.live=true;const y=T[0].you,p=[[y[0]-1,y[1]],[y[0]+1,y[1]],[y[0],y[1]+1],[y[0],y[1]-1]].find(q=>open(...q))||y;ghost.put(...p);ghost.tile=p}
+  // which hit belongs to which attack
+  const used=new Set(),lands=(i,k,far=9)=>{for(let j=i;j<Math.min(T.length,i+far);j++)for(let n=0;n<T[j].splats.length;n++){const q=T[j].splats[n];if(q[0]==k&&q[2]!="thrall"&&!used.has(j+","+n)){used.add(j+","+n);return j}}return-1};
+  // what you wear on each tick, and your prayers
+  let gun="Tumeken's shadow";T.forEach((s,i)=>{if(s.act)gun=s.act.weapon;out.wear.push(gun)});for(let i=T.length-1,w=null;i>=0;i--)if(T[i].act)w=1;
+  let prot=-1;T.forEach((s,i)=>{const p=tool.pray(s,i);if(p>=0)prot=p;out.pray.push({prot,off:{magic:"augury",range:"rigour",melee:"piety"}[H.weapons[out.wear[i]].set]})});
+  {const f=out.pray.find(p=>p.prot>=0);if(f)for(const p of out.pray){if(p.prot>=0)break;p.prot=-1}}
+  const mid=(a,c)=>[a.X[c],a.Z[c]],todo=[],later=(c,f)=>todo.push([Math.max(0,c|0),f]),spot=(c,id,who,high,rot)=>out.spots.push({c,id,who,high,rot:rot||0}),still=(c,id,x,z,high,rot)=>out.spots.push({c,id,at:[x,z],high,rot:rot||0});
+  const shoot=(id,c0,c1,from,to,h0,h1,slope,ahead)=>out.shots.push({id,c0,c1:Math.max(c0+3,c1),from,to,h0,h1,slope,ahead,P:null});
+  const splat=(c,k,d,type)=>out.splats.push({c,k,d,type});
+  const tileOf=(s,k)=>s.pos[k],gap=(s,k)=>{const n=out.actors[k].size,p=tileOf(s,k)||T[Math.max(0,T.indexOf(s)-1)].pos[k];return Math.max(p[0]-s.you[0],s.you[0]-p[0]-n+1,s.you[1]-p[1],p[1]-n+1-s.you[1],0)};
+  T.forEach((s,i)=>{const c=cyc(i),b=T[i-1];
+    // --- walking
+    later(c,()=>{const w=H.weapons[out.wear[i]];you.set={stand:w.stand,walk:w.walk,run:w.run};
+      if(b&&b.you+""!=s.you+""){const p=b.you,q=s.you,far=Math.max(Math.abs(p[0]-q[0]),Math.abs(p[1]-q[1]));if(far>2)you.put(...q);else{if(far>1){let o=s.over;if(!o){const l=way(p,q);o=l.length>1?l[0]:[p[0]+Math.sign(q[0]-p[0]),p[1]+Math.sign(q[1]-p[1])]}you.step(o[0],o[1],true)}you.step(q[0],q[1],far>1)}}
+      if(ghost&&b&&b.you+""!=s.you+""){const g=ghost.tile,q=b.you;if(g+""!=q+""){if(Math.max(Math.abs(g[0]-q[0]),Math.abs(g[1]-q[1]))>1){const l=way(g,q);for(const p of l.slice(0,2))ghost.step(p[0],p[1],l.length>1);ghost.tile=l[Math.min(1,l.length-1)]||q}else{ghost.step(q[0],q[1]);ghost.tile=q}}}
+      for(const k of keys){const a=out.actors[k],q=s.pos[k];if(!q)continue;if(!a.live&&!a.gone&&s.hp[k]>0){a.put(...q);a.live=true;a.tile=q;a.rot=a.to=Math.round(Math.atan2(a.x-you.x,a.z-you.z)*325.949)&2047;if(i>5&&a.d.come!=null)a.play(a.d.come);continue}
+        if(a.live&&a.tile&&a.tile+""!=q+""){const m=Math.max(Math.abs(a.tile[0]-q[0]),Math.abs(a.tile[1]-q[1]));if(m>2)a.put(...q);else{if(m>1)a.step(a.tile[0]+Math.sign(q[0]-a.tile[0]),a.tile[1]+Math.sign(q[1]-a.tile[1]),true);a.step(q[0],q[1],m>1)}a.tile=q}}});
+    // --- your attack
+    if(s.act){const w=H.weapons[s.act.weapon],g=s.act.weapon,h=s.act.hits,first=h[0],smash=g=="Obligator"&&s.act.speed==3,shots=out.shots.length;
+      const L=[...new Set(h)].map(k=>[k,lands(i,k)]);if(h.length>1&&new Set(h).size<h.length)h.forEach((k,n)=>{if(h.indexOf(k)<n)lands(i,k)});if(g=="Dragon claws")for(let n=0;n<3;n++)lands(i,first,4);
+      const end=n=>L[n]&&L[n][1]>=0?cyc(L[n][1]):c+60,A=out.actors[first];
+      later(c,()=>{you.aim=first;you.play(smash?w.hit2:w.hit)});
+      const d=gap(s,first);
+      if(g=="Tumeken's shadow"){spot(c,2125,"you",0);shoot(2126,c+51,Math.min(end(0),c+46+10*Math.max(1,d)+20),"you",first,172,124,16,64);spot(Math.min(end(0),c+66+10*Math.max(1,d)),2127,first,124)}
+      else if(g=="Twisted bow"){spot(c,1116,"you",384);shoot(1120,c+41,Math.min(end(0)+5,c+46+5*d+5),"you",first,160,144,15,11)}
+      else if(g=="Ascension crossbow")shoot(4439,c+Math.min(41,Math.max(12,end(0)-c-30)),Math.max(c+30,Math.min(end(0)+4,c+46+5*d)),"you",first,152,144,5,11);
+      else if(g=="Venator bow"){spot(c,2289,"you",384);let from="you",t=Math.min(end(0),c+41+5*d+5);shoot(2291,c+Math.min(41,Math.max(20,t-c-20)),t,"you",first,160,144,12,11);h.slice(1).forEach((k,n)=>{const e=Math.max(t+12,end([...new Set(h)].indexOf(k)));shoot(2291,t,e,h[n],k,144,144,8,11);t=e})}
+      else if(g=="Dragon claws")spot(c,1171,"you",96*4/4);
+      else if(g=="Obligator"&&!smash)spot(c,4423,"you",0);
+      else if(g=="Dinh's bulwark")spot(c,1336,"you",0);
+      else if(g=="Scythe")later(c,()=>{const m=A,dx=m.x-you.x,dz=m.z-you.z,e=Math.abs(dx)>=Math.abs(dz)?[Math.sign(dx),0,dx>0?1172:1231]:[0,Math.sign(dz),dz>0?506:478];still(c+20,e[2],px(s.you[0])+e[0]*128,pz(s.you[1])+e[1]*128,96)});
+    }else if(b&&b.you+""!=s.you+"")later(c,()=>{you.aim=null});
+    if(s.tool=="surge")later(c,()=>you.play(H.other.drink));else if(s.tool)later(c,()=>{you.play(H.other.charge);spot(c,1854,"you",0)});
+    // --- their attacks
+    for(const[k,how]of s.foes){const a=out.actors[k];if(!a)continue;const t=type(k),d=a.d,dist=gap(s,k),st=how.startsWith("orb")?tool.orb(how):how,safe=out.pray[i].prot==STYLE[st],hurt=(n,wet)=>splat(cyc(i+n),"you",safe?0:"?",safe?0:1);
+      if(how=="heal"){later(c,()=>a.play(d.heal));const n=T[i+1]||s,who=keys.find(o=>o!=k&&b&&(s.hp[o]>b.hp[o]&&b.hp[o]>0||n.hp[o]>s.hp[o]&&s.hp[o]>0));if(who)spot(c,444,who,128);continue}
+      if(how=="sky"){later(c,()=>a.play(d.sky));spot(c+60,2676,k,0);continue}
+      if(how=="skyhit")continue;
+      if(t=="serpent"){later(c,()=>a.play(d.hit));spot(c,1458,k,92);const e=Math.max(80,67+4*dist);shoot(1459,c+67,c+e,k,"you",172,146,14,32);if(!safe)spot(c+e,1460,"you",124);hurt(dist<9?3:4)}
+      else if(t=="jav"){later(c,()=>a.play(d.hit));shoot(2673,c+58,c+90,k,"you",200,138,16,64);hurt(3)}
+      else if(t=="shock"){later(c,()=>a.play(d.hit));const e=76+8*(dist+1);shoot(2520,c+50,c+e,k,"you",158,100,16,40);spot(c+e,2254,"you",64);hurt(Math.floor(e/30))}
+      else if(t=="mant"){const n=+how[3];if(n==1)later(c,()=>a.play(d.hit));const id={magic:2681,ranged:2683,melee:2685}[st];shoot(id,c,c+30,k,"you",[0,300,400,500][n],124,8,n==1?50:0);spot(c+30,id+1,"you",100);hurt(1)}
+      else if(t=="seer"){later(c,()=>a.play(d.hit));spot(c,129,k,92);const e=51+10*dist;shoot(130,c+51,c+e,k,"you",172,124,16,64);spot(c+e,131,"you",124);hurt(1+Math.floor((1+dist)/3)+1)}
+      else if(t=="archer"){later(c,()=>a.play(d.hit));shoot(1120,c+41,c+46+5*dist,k,"you",160,144,15,11);hurt(2+Math.floor((3+dist)/6))}
+      else{later(c,()=>a.play(d.hit));hurt(1)}}
+    for(const q of s.sky)if(q[2]==3){const x=px(q[0]),z=pz(q[1]);still(c,1446,x,z,0);still(c+30,2674,x,z,0)}else if(q[2]==0)still(c,2265,px(q[0]),pz(q[1]),0);
+    // --- hits that land, thrall, deaths
+    let dc=0;for(const[k,d,src]of s.splats){const a=out.actors[k];if(!a)continue;splat(c,k,d,d>0?1:0);(out.bars[k]=out.bars[k]||[]).push([c,Math.max(0,s.hp[k])]);if(a.d.hurt!=null&&s.hp[k]>0)later(c,()=>{if(a.anim<0)a.play(a.d.hurt)});
+      if(src=="thrall"&&ghost){const f=Math.max(0,i-2),e=cyc(i);later(cyc(f),()=>{ghost.aim=k;ghost.play(ghost.d.hit)});shoot(1907,cyc(f)+20,e,"thrall",k,160,124,8,11);spot(e,1908,k,124)}}
+    for(const k of keys){const a=out.actors[k];if(b&&b.hp[k]>0&&!(s.hp[k]>0)&&!out.gone[k]){out.gone[k]=c;later(c,()=>{a.face=null;a.anim=-1;a.play(a.d.die);a.stay=true;a.gone=true;a.path=[]});later(c+(/^(mant|shock|mino)/.test(type(k))?120:90),()=>{a.live=false})}      // recorded: 3 ticks, the bigger ones 4
+      else if(b&&b.pos[k]&&!s.pos[k]&&!out.gone[k])later(c,()=>{a.live=false})
+      if(b&&s.hp[k]>b.hp[k]&&b.hp[k]>0)(out.bars[k]=out.bars[k]||[]).push([c,s.hp[k]])}
+  });
+  you.face=()=>{const a=you.aim&&out.actors[you.aim];return a&&a.live&&!a.gone?[a.x,a.z]:null};if(ghost)ghost.face=()=>{const a=ghost.aim&&out.actors[ghost.aim];return a&&a.live&&!a.gone?[a.x,a.z]:null};
+  // --- manticore: loading animation and the orbs above it
+  const ex=tool.extras(run);T.forEach((s,i)=>{for(const k in ex[i].orbs){const o=ex[i].orbs[k],p=i&&ex[i-1].orbs[k];if(p&&o[0]==2&&p[0]==1)later(cyc(i)-20,()=>{const a=out.actors[k];if(a.live&&!a.gone)a.play(a.d.load)});out.over[i]=out.over[i]||{};out.over[i][k]=o}});
+  // --- run it
+  todo.sort((a,b)=>a[0]-b[0]);let n=0;const L=Object.values(out.actors);you.rot=you.to=1024;
+  out.fx=new Float32Array(N);out.fz=new Float32Array(N);let fx=you.x,fz=you.z;
+  for(let c=0;c<N;c++){while(n<todo.length&&todo[n][0]<=c)todo[n++][1]();for(const a of L)a.tick(c);fx+=(you.x-fx)/16;fz+=(you.z-fz)/16;out.fx[c]=fx;out.fz[c]=fz}
+  // --- projectiles, by the client's formula
+  for(const s of out.shots){const A=out.actors[s.from],B=out.actors[s.to];while(s.c0<s.c1&&!(isFinite(B.X[s.c0])&&isFinite(A.X[s.c0])))s.c0++;if(s.c0>=s.c1){s.P=null;continue}const n=Math.min(N-1,s.c1)-s.c0+1;if(n<1||s.c0>=N){s.P=null;continue}const o=s.P=new Float32Array(n*5),c=s.c0,sx=A.X[c],sz=A.Z[c],end=u=>[B.X[u],B.Z[u]];let[tx,tz]=end(c),d=Math.hypot(tx-sx,tz-sz)||1,x=sx+(tx-sx)*Math.min(s.ahead,d*.8)/d,z=sz+(tz-sz)*Math.min(s.ahead,d*.8)/d,h=-s.h0,vh=0;
+    for(let u=0;u<n;u++){[tx,tz]=end(Math.min(N-1,c+u));const left=s.c1-(c+u)+1,vx=(tx-x)/left,vz=(tz-z)/left,v=Math.hypot(vx,vz);if(!u)vh=-v*Math.tan(s.slope*.02454369);const ah=2*(-s.h1-h-vh*left)/(left*left);x+=vx;z+=vz;h+=.5*ah+vh;vh+=ah;o[u*5]=x;o[u*5+1]=h;o[u*5+2]=z;o[u*5+3]=Math.round(Math.atan2(vx,vz)*325.949)+1024&2047;o[u*5+4]=Math.round(Math.atan2(vh,v)*325.949)&2047}}
+  out.clicks=clicks(run,out,H);return out}
+
+/* Where the solver clicks: everything for tick i is clicked in the 0.6 s before it */
+function clicks(run,out,H){
+  const T=run.ticks,all=[];let skip=-1,aim=null,style="thrust",moved=true,last=null;
+  for(let i=1;i<T.length;i++){const s=T[i],b=T[i-1],l=[],w=H.weapons[out.wear[i]],o=H.weapons[out.wear[i-1]],p=out.pray[i],q=out.pray[i-1],walk=b.you+""!=s.you+"";
+    if(p.prot>=0&&p.prot!=q.prot)l.push({tab:"prayer",pray:["magic","ranged","melee"][p.prot]});if(p.off!=q.off)l.push({tab:"prayer",pray:p.off});
+    if(w!==o){const A=H.gear[w.set],B=H.gear[o.set];for(const k in A)if(A[k]!=B[k])l.push({tab:"pack",item:A[k]});l.push({tab:"pack",item:w.item});if(w.shield)l.push({tab:"pack",item:w.shield})}
+    if(s.tool=="surge")l.push({tab:"pack",item:"surge"});else if(s.tool)l.push({tab:"magic",spell:"charge"});
+    if(s.act){const st=s.act.speed==3?"smash":"thrust",spec=s.act.weapon=="Dragon claws"||s.act.weapon=="Dinh's bulwark";if(s.act.weapon=="Obligator"&&st!=style){l.push({tab:"combat",style:st});style=st}if(spec)l.push({tab:null,orb:"spec"});
+      if(walk||moved||aim!=s.act.hits[0]||last!=s.act.weapon||spec||w!==o)l.push({foe:s.act.hits[0]});aim=s.act.hits[0];last=s.act.weapon;moved=false}
+    else if(s.red){l.push(walk&&i>skip?{tile:s.you}:null);moved=true;aim=null}
+    if(walk&&!s.act&&!s.red&&i>skip){                                         // one click for as many ticks as the game's own path does the same
+      let best=i;for(let j=i;j<Math.min(T.length,i+12);j++){if(j>i&&T[j].you+""==T[j-1].you+"")break;if(T[j].act)break;const r=way(b.you,T[j].you),ok=(()=>{let n=0;for(let m=i;m<=j;m++){n+=2;const e=r[Math.min(n,r.length)-1];if(!e||e+""!=T[m].you+"")return false}return true})();if(ok)best=j}
+      l.push({tile:T[best].you});skip=best}
+    if(walk&&!s.act){moved=true;aim=null}
+    const c=l.filter(Boolean);all.push({i,l:c})}
+  // a time for every click: spread over the tick, the click in the arena last
+  const flat=[];for(const{i,l}of all){const a=(i-1)*30,n=l.length;l.forEach((k,j)=>flat.push({...k,i,c:a+(n==1?17:4+23*j/(n-1))}))}return flat}
+
+/* The game screen: camera, people, effects, interface, cursor. Needs gl.js and motion.js */
+"use strict";
+const PRAYERS=[["Thick Skin",115],["Burst of Strength",116],["Clarity of Thought",117],["Sharp Eye",133],["Mystic Will",134],["Rock Skin",118],["Superhuman Strength",119],["Improved Reflexes",120],["Rapid Restore",121],["Rapid Heal",122],["Protect Item",123],["Hawk Eye",502],["Mystic Lore",503],["Steel Skin",124],["Ultimate Strength",125],["Incredible Reflexes",126],["Protect from Magic",127,"magic"],["Protect from Missiles",128,"ranged"],["Protect from Melee",129,"melee"],["Eagle Eye",504],["Mystic Might",505],["Retribution",131],["Redemption",130],["Smite",132],["Preserve",947],["Chivalry",945],["Zeal",8595,"piety"],["Rigour",1420,"rigour"],["Augury",1421,"augury"]];
+const TABS=["combat","stats","quests","pack","worn","prayer","magic"],WORN={head:[77,4,156],cape:[36,43,157],neck:[77,43,158],weapon:[21,82,159],body:[77,82,161],shield:[133,82,162],legs:[77,122,163],hands:[21,162,164],feet:[77,162,165],ring:[133,162,160],ammo:[118,43,166]};
+const FLOOR=-1360;
+class Game{
+  constructor(box,pack,tool){
+    this.box=box;this.pack=pack;this.H=pack.head;this.tool=tool;this.gl=box.querySelector(".g3");this.ui=box.querySelector(".g2");this.x=this.ui.getContext("2d");this.stage=new Stage(this.gl,pack);this.poser=new Poser(pack);this.yaw=0;this.pitch=300;this.zoom=230;this.tiles=false;this.glass=true;this.zoomed=0;this.dye=new Map();this.keys=new Set();
+    this.slot={};for(const g of Object.values(this.H.gear))for(const k in g)this.slot[g[k]]=k;for(const w of Object.values(this.H.weapons)){this.slot[w.item]="weapon";if(w.shield)this.slot[w.shield]="shield"}
+    this.ready=createImageBitmap(new Blob([pack.get(this.H.sheet)],{type:"image/png"})).then(b=>{this.sheet=b});this.controls();
+  }
+  controls(){const u=this.ui;let d=null;const two=new Map();u.style.touchAction="none";
+    u.addEventListener("pointerdown",e=>{u.setPointerCapture(e.pointerId);two.set(e.pointerId,[e.clientX,e.clientY]);d=[e.clientX,e.clientY];u.focus();e.preventDefault()});
+    u.addEventListener("pointermove",e=>{if(!two.has(e.pointerId))return;const old=two.get(e.pointerId);if(two.size==2){const o=[...two].find(q=>q[0]!=e.pointerId)[1],a=Math.hypot(old[0]-o[0],old[1]-o[1]),b=Math.hypot(e.clientX-o[0],e.clientY-o[1]);if(a>5)this.zoomBy(b/a)}else{this.yaw=this.yaw-(e.clientX-old[0])*2.2&2047;this.pitch=Math.max(128,Math.min(this.top||383,this.pitch+(e.clientY-old[1])*1.4))}two.set(e.pointerId,[e.clientX,e.clientY]);this.dirty=true});
+    const up=e=>two.delete(e.pointerId);u.addEventListener("pointerup",up);u.addEventListener("pointercancel",up);u.addEventListener("wheel",e=>{e.preventDefault();this.zoomBy(Math.exp(-e.deltaY*.0012))},{passive:false});
+    u.addEventListener("keydown",e=>{if(e.key.startsWith("Arrow")){this.keys.add(e.key);this.dirty=true;e.preventDefault();e.stopPropagation()}});u.addEventListener("keyup",e=>this.keys.delete(e.key));u.addEventListener("blur",()=>this.keys.clear())}
+  zoomBy(f){this.zoom=Math.max(110,Math.min(900,(this.now||this.zoom)*f));this.hand=true;this.dirty=true}
+  load(run){this.run=run;this.R=bake(this.poser,run,this.tool);this.packs();this.talk();this.dirty=true;this.hand=false}
+  // what is in the backpack and on you after every tick
+  packs(){const H=this.H,R=this.R,T=this.run.ticks,G=H.gear,use=new Set(T.filter(s=>s.act).map(s=>s.act.weapon)),worn={...G.magic,weapon:H.weapons["Tumeken's shadow"].item},bag=[],W=n=>H.weapons[n];
+    for(const n of ["Venator bow","Twisted bow","Ascension crossbow","Obligator","Scythe","Blade of Saeldor"])bag.push(W(n).item);bag.push(W("Blade of Saeldor").shield);for(const n of ["Dragon claws","Dinh's bulwark"])if(use.has(n))bag.push(W(n).item);
+    for(const s of ["range","melee"])for(const k of ["head","cape","neck","body","legs","hands","ring"])if(k!="feet")bag.push(G[s][k]);bag.push(27281);if(T.some(s=>s.tool=="surge"))bag.push(30875);bag.push(27641);while(bag.length<28)bag.push(bag.length%2?6685:3024);bag.length=28;
+    this.bags=[];let c=0,b=bag,w=worn;for(let i=0;i<T.length;i++){for(;c<R.clicks.length&&R.clicks[c].i<=i;c++){const k=R.clicks[c];if(k.tab!="pack"||k.item=="surge")continue;const n=b.indexOf(k.item),s=this.slot[k.item];k.at=n;if(n<0)continue;b=b.slice();w={...w};b[n]=w[s]||0;w[s]=k.item;if(s=="weapon"&&w.shield&&k.item!=W("Blade of Saeldor").item){const e=b.indexOf(0);if(e>=0){b[e]=w.shield;w.shield=0}}}this.bags.push([b,w])}
+    let pt="pack";this.tabs=[];for(const k of R.clicks)if(k.tab&&k.tab!=pt){this.tabs.push([k.c-6,k.tab]);pt=k.tab}}
+  talk(){const T=this.run.ticks,out=[];T.forEach((s,i)=>{const c=(i-1)*30+10;for(const m of this.tool.say(s,i))out.push([Math.max(0,c),m])});this.lines=out}
+  camera(c){const R=this.R,W=this.gl.width,H=this.gl.height,x=this.mix(R.fx,c),z=this.mix(R.fz,c);this.stage.camera(x,FLOOR-50,z,this.pitch,this.yaw,this.pitch*3+600,(this.hand?this.zoom:this.now=this.wide(c))*H/334)}
+  // until you zoom yourself, the camera zooms out a little for clicks that would be outside the view
+  wide(c){const k=this.ui.width+","+this.ui.height+","+this.yaw+","+this.pitch;if(this.fitFor!=k||this.fitRun!=this.R){this.fitFor=k;this.fitRun=this.R;const h=this.hand;this.needs=[];const W=this.ui.width/this.s,H=this.ui.height/this.s;for(const q of this.R.clicks)if(q.tile||q.foe){let z=this.zoom;for(;z>160;z-=10){this.hand=true;const o=this.zoom;this.zoom=z;this.camera(q.c);this.zoom=o;const p=this.aim(q,q.c,W,H);if(p&&p[0]>12&&p[1]>12&&p[0]<W-12&&p[1]<H-12&&!(p[0]>W-245&&p[1]>H-340)&&!(p[0]>W-211&&p[1]<190)&&!(W>=770&&p[0]<522&&p[1]>H-168))break}if(z<this.zoom)this.needs.push([q.c,Math.max(z,160)])}this.hand=h}
+    let z=this.zoom;for(const[a,n]of this.needs){const d=c<a?a-c:c-a;if(d<75){const f=d<25?1:1-(d-25)/50;z=Math.min(z,this.zoom+(n-this.zoom)*f*f*(3-2*f))}}return z}
+  mix(A,c){const i=Math.max(0,Math.min(this.R.n-2,c|0)),f=Math.min(1,c-i);return A[i]+(A[i+1]-A[i])*f}
+  where(a,c){const i=Math.max(0,Math.min(this.R.n-2,c|0));if(Math.abs(a.X[i+1]-a.X[i])>40||Math.abs(a.Z[i+1]-a.Z[i])>40)return[a.X[i],a.Z[i]];return[this.mix(a.X,c),this.mix(a.Z,c)]}
+  draw(c){                                                                    // c: steps of 20 ms since the start of the replay
+    if(!this.sheet||!this.R)return;const R=this.R,H=this.H,S=this.stage,P=this.poser,dpr=Math.min(2,window.devicePixelRatio||1),r=this.box.getBoundingClientRect(),W=Math.max(320,Math.round(r.width*dpr)),h=Math.max(240,Math.round(r.height*dpr));c=Math.max(0,Math.min(R.n-2,c));
+    if(this.gl.width!=W||this.gl.height!=h){this.gl.width=this.ui.width=W;this.gl.height=this.ui.height=h}
+    if(this.keys.has("ArrowLeft"))this.yaw=this.yaw+14&2047;if(this.keys.has("ArrowRight"))this.yaw=this.yaw-14&2047;if(this.keys.has("ArrowUp"))this.pitch=Math.min(383,this.pitch+7);if(this.keys.has("ArrowDown"))this.pitch=Math.max(128,this.pitch-7);
+    this.camera(c);S.begin();const i=c|0,tick=Math.max(0,Math.min(this.run.ticks.length-1,i/30|0)),[solid,clear]=S.move;
+    const show=(m,x,y,z,rot,sx,sy)=>S.put(solid,clear,S.shape(m),m.out,x,y,z,rot,sx,sy,m.now);
+    for(const k in R.actors){const a=R.actors[k];if(!a.on[i])continue;const[x,z]=this.where(a,c),m=k=="you"?H.weapons[R.wear[tick]].m:a.d.m,sx=a.d?a.d.sx:1,sy=a.d?a.d.sy:1,A=a.A[i];P.pose(m,A>=0?A:a.M[i],A>=0?a.F[i]:a.MF[i],A>=0&&a.M[i]!=a.set.stand?a.M[i]:-1,a.MF[i]);show(m,x,FLOOR,z,a.R[i],sx,sy)}
+    const effect=(id,time,x,z,high,rot,loop)=>{const s=H.spots[id],q=s.seq>=0?P.seq(s.seq):null;if(q){if(loop)time%=q.time;else if(time>=q.time)return}else if(!loop&&time>30)return;P.pose(s.m,s.seq,time,-1,0);show(s.m,x,FLOOR-high,z,(rot+s.rot*1024/180)&2047,s.sx,s.sy)};
+    for(const s of R.spots){const d=i-s.c;if(d<0||d>200)continue;if(s.at){effect(s.id,d,s.at[0],s.at[1],s.high,s.rot);continue}const a=R.actors[s.who];if(!a||!a.on[i])continue;const[x,z]=this.where(a,c);effect(s.id,d,x,z,s.high,a.R[i])}
+    for(const k in R.over[tick]||{}){const a=R.actors[k];if(!a||!a.on[i]||R.gone[k]<=i)continue;const[x,z]=this.where(a,c);R.over[tick][k].forEach((v,j)=>{if(v==2)effect({magic:2681,ranged:2683,melee:2685}[this.tool.orb("orb"+(j+1))],i,x,z,300+100*j,a.R[i],true)})}
+    for(const s of R.shots){const d=i-s.c0;if(!s.P||d<0||d*5>=s.P.length)continue;const p=s.P,q=H.spots[s.id],e=P.seq(q.seq),m=P.pose(q.m,q.seq,e?d%e.time:0,-1,0),o=d*5,t=p[o+4]*Math.PI/1024,sn=Math.sin(t),cs=Math.cos(t),O=m.out;for(let v=0;v<O.length;v+=3){const y=O[v+1],z=O[v+2];O[v+1]=y*cs-z*sn;O[v+2]=y*sn+z*cs}show(m,p[o],FLOOR+p[o+1],p[o+2],p[o+3],q.sx,q.sy)}
+    {const a=R.actors.you,[x,z]=this.where(a,c);for(const p of S.pillars){p.see=this.glass&&S.behind(p,x,FLOOR-110,z)?.3:1}}
+    S.draw(i/50);this.screen(c,i,tick)}
+  // --- the flat part
+  pic(n,x,y,o={}){const p=this.H.pics[n];if(!p)return;this.x.drawImage(this.sheet,p[0],p[1],p[2],p[3],Math.round(x)+p[4],Math.round(y)+p[5],p[2],p[3])}
+  text(f,t,x,y,color,o={}){                                                   // y: the baseline
+    const F=this.H.fonts[f],X=this.x;t=String(t);let w=0;for(const c of t)w+=F.w[c.charCodeAt(0)&255]||0;if(o.mid)x-=w>>1;if(o.right)x-=w;const draw=(col,ox,oy)=>{let u=Math.round(x)+ox;for(const c of t){const k=c.charCodeAt(0)&255,p=this.H.pics[`f${f}.${k}`];if(p){const g=this.ink(f,k,col);X.drawImage(g,u+p[4],Math.round(y)-F.up+p[5]+oy)}u+=F.w[k]||0}};if(o.shade!==false)draw("#000",1,1);draw(color,0,0);return w}
+  fit(f,t,w){const F=this.H.fonts[f];let n=0,i=0;for(;i<t.length;i++){n+=F.w[t.charCodeAt(i)&255]||0;if(n>w)return t.slice(0,i-2)+"..."}return t}
+  ink(f,k,col){const id=f+"."+k+col;let g=this.dye.get(id);if(!g){const p=this.H.pics[`f${f}.${k}`];g=new OffscreenCanvas(p[2],p[3]);const X=g.getContext("2d");X.drawImage(this.sheet,p[0],p[1],p[2],p[3],0,0,p[2],p[3]);X.globalCompositeOperation="source-in";X.fillStyle=col;X.fillRect(0,0,p[2],p[3]);this.dye.set(id,g)}return g}
+  spot(x,y,z){const p=this.stage.at(x,y,z);return p&&[p[0]/this.s,p[1]/this.s]}
+  tile(p,col,n=1){const X=this.x,a=px(p[0],0),b=pz(p[1],0),q=[[a,b],[a+128*n,b],[a+128*n,b+128*n],[a,b+128*n]].map(v=>this.spot(v[0],FLOOR,v[1]));if(q.some(v=>!v))return;X.beginPath();q.forEach((v,i)=>i?X.lineTo(...v):X.moveTo(...v));X.closePath();X.strokeStyle=col;X.lineWidth=1.5;X.stroke()}
+  screen(c,i,tick){
+    const X=this.x,R=this.R,H=this.H,run=this.run,s=run.ticks[tick],dev=this.ui.height,wide=this.ui.width;this.s=Math.max(.5,dev/560>=2?Math.floor(dev/560):dev/560>=1?1+(dev/560>=1.5?.5:0):Math.min(1,Math.max(.5,Math.min(dev/545,wide/520))));const W=wide/this.s,h=dev/this.s;
+    X.setTransform(1,0,0,1,0,0);X.clearRect(0,0,wide,dev);X.setTransform(this.s,0,0,this.s,0,0);X.imageSmoothingEnabled=this.s%1!==0;X.imageSmoothingQuality="high";
+    if(this.tiles){for(const k in s.pos)if(s.hp[k]>0&&R.actors[k])this.tile(s.pos[k],"#00e5ff",R.actors[k].size);this.tile(s.you,"#ffd800")}
+    // over the heads: health, prayer, hits
+    for(const k in R.actors){const a=R.actors[k];if(!a.on[i]||k=="thrall")continue;const[x,z]=this.where(a,c),tall=k=="you"?215:a.d.m.high*a.d.sy,top=this.spot(x,FLOOR-tall-15,z),half=this.spot(x,FLOOR-tall/2,z);if(!top)continue;let up=0;const b=(R.bars[k]||[]).filter(q=>q[0]<=i).pop();
+      if(b&&i-b[0]<300){const full=this.tool.full(k),w=Math.min(30,Math.max(b[1]>0?1:0,Math.ceil(30*b[1]/full))),u=Math.round(top[0])-15,v=Math.round(top[1])-3;X.fillStyle="#f00";X.fillRect(u,v,30,5);X.fillStyle="#0f0";X.fillRect(u,v,w,5);up=7}
+      if(k=="you"){const p=R.pray[tick].prot;if(p>=0)this.pic("440."+[2,1,0][p],top[0]-12,top[1]-28-up)}
+      const l=R.splats.filter(q=>q.k==k&&q.c<=i&&i-q.c<50).slice(-4);l.forEach((q,n)=>{const u=half[0]+[0,0,-15,15][n],v=half[1]+[0,-20,-10,-10][n];this.pic(q.type?1359:1358,u-12,v-12);this.text(494,q.d,u,v+4,"#fff",{mid:1})})}
+    this.map(c,i,tick,W);this.side(c,i,tick,W,h);if(W>=770)this.chat(i,h);this.mouse(c,i,W,h)}
+  map(c,i,tick,W){const X=this.x,R=this.R,cx=W-82,cy=84,y=R.actors.you,[ux,uz]=this.where(y,c),a=this.yaw*Math.PI/1024;X.save();X.beginPath();X.arc(cx,cy,74,0,7);X.clip();X.fillStyle="#000";X.fillRect(cx-80,cy-80,160,160);X.translate(cx,cy);X.rotate(a);const p=this.H.pics.map;X.drawImage(this.sheet,p[0],p[1],p[2],p[3],-ux/32+p[4],-(8192-uz)/32+p[5],p[2],p[3]);X.restore();
+    const dot=(x,z,n)=>{const u=(x-ux)/32,v=-(z-uz)/32,d=u*Math.cos(a)-v*Math.sin(a),e=u*Math.sin(a)+v*Math.cos(a);if(Math.hypot(d,e)<70)this.pic(n,cx+d-(n=="422.0"?1:2),cy+e-(n=="422.0"?11:2))};
+    for(const k in R.actors)if(k!="you"&&R.actors[k].on[i]&&!(R.gone[k]<=i)){const q=this.where(R.actors[k],c);dot(q[0],q[1],"300.1")}
+    const g=R.clicks.filter(q=>q.tile&&q.c<=c).pop();if(g&&Math.hypot(px(g.tile[0])-ux,pz(g.tile[1])-uz)>20&&c-g.c<200&&!R.clicks.some(q=>q.foe&&q.c>g.c&&q.c<=c))dot(px(g.tile[0]),pz(g.tile[1]),"422.0");X.fillStyle="#fff";X.fillRect(cx-1,cy-1,3,3);
+    X.save();X.beginPath();X.arc(W-159.5,22.5,17,0,7);X.clip();X.translate(W-159.5,22.5);X.rotate(a);const o=this.H.pics[169];X.drawImage(this.sheet,o[0],o[1],o[2],o[3],-25.5,-25.5,51,51);X.restore();this.pic(1177,W-182,0);
+    const orb=(x,y,ball,icon,n,part,on)=>{x+=W-211;y+=10;this.pic(1071,x,y);this.pic(ball,x+27,y+4);const e=Math.round(26*(1-part));if(e>0){X.save();X.beginPath();X.rect(x+27,y+4,26,e);X.clip();this.pic(1059,x+27,y+4);X.restore()}this.pic(icon,x+27,y+4);this.text(494,n,x+15,y+26,part>=.75?"#0f0":part>=.5?"#ff0":part>=.25?"#f80":"#f00",{mid:1})},e=this.run.ticks[tick].energy,E=e==null?100:e;
+    this.pic(1196,W-211,27);const T=this.tool.hp?this.tool.hp(tick):99;orb(0,37,1060,1067,T,Math.min(1,T/99));orb(0,71,R.pray[tick].prot>=0?1066:1063,1068,99,1);orb(10,103,1065,1070,100,1);orb(32,128,1607,1610,E,E/100);
+    this.pic(2138,W-126,153);this.pic(1609,W-122,157);this.pic(1668,W-122,157);this.pic(1438,W-34,147);this.pic(1439,W-30,151)}
+  side(c,i,tick,W,h){const X=this.x,R=this.R,H=this.H,x=W-241,y=h-335,bx=x+25,by=y+37;let tab="pack";for(const t of this.tabs)if(t[0]<=c)tab=t[1];this.tab=tab;
+    for(let u=0;u<200;u+=88)for(let v=0;v<281;v+=60){X.save();X.beginPath();X.rect(x+20,y+27,200,281);X.clip();this.pic(897,x+20+u,y+27+v);X.restore()}
+    this.pic(1175,x+2,y+37);this.pic(1176,x+212,y+37);this.pic(1174,x,h-37);this.pic(1173,x,y);const n=TABS.indexOf(tab),at=[0,38,71,104,137,170,203];this.pic(n==0?1026:n==6?1027:1030,x+at[n],y);[168,898,899,900,901,902,903].forEach((p,k)=>this.pic(p,x+[4,38,71,104,137,170,204][k],y));[904,905,1709,907,908,909,910].forEach((p,k)=>this.pic(p,x+[4,38,71,104,137,170,204][k],h-37));
+    const[bag,worn]=this.bags[tick];
+    if(tab=="pack")bag.forEach((it,k)=>{if(it)this.pic("i"+it,bx+16+k%4*42,by+8+(k/4|0)*36)});
+    else if(tab=="prayer"){const p=R.pray[tick],on=new Set([p.prot>=0?["magic","ranged","melee"][p.prot]:"",p.off]);PRAYERS.forEach(([,q,id],k)=>{const u=bx+4+k%5*37,v=by+9+(k/5|0)*37,w=H.pics[q];if(id&&on.has(id))this.pic(155,u-1,v-1);if(w)this.pic(q,u+(34-w[6]>>1),v+(34-w[7]>>1))});this.pic(1068,bx+40,by+233);this.text(495,"99 / 99",bx+70,by+251,"#ff981f")}
+    else if(tab=="magic")H.spells.forEach(([,q],k)=>{const w=H.pics[q];this.pic(q,bx+8+k%7*25,by+8+(k/7|0)*30)});
+    else if(tab=="combat"){this.text(497,"Obligator",bx+95,by+22,"#ff981f",{mid:1});const st=this.stance(c);[["thrust",241],["smash",245]].forEach(([k,q],n)=>{const u=bx+20+n*82,v=by+46,w=H.pics[q];this.pic(st==k?654:653,u,v);this.pic(q,u+34-(w[6]>>1),v+6);this.text(494,k[0].toUpperCase()+k.slice(1),u+34,v+42,"#ff981f",{mid:1})})}
+  }
+  stance(c){let s="thrust";for(const k of this.R.clicks)if(k.style&&k.c<=c)s=k.style;return s}
+  chat(i,h){const X=this.x,y=h-165;this.pic(1017,0,y);this.pic(1018,0,h-23);["All","Game","Public","Private","Channel","Clan","Trade"].forEach((t,k)=>{this.pic(3051,3+62*k,h-23);this.text(494,t,31+62*k,h-23+(k?10:15),"#fff",{mid:1});if(k)this.text(494,"On",31+62*k,h-3,"#0f0",{mid:1})});this.pic(3057,437,h-23);this.text(494,"Report",476,h-8,"#fff",{mid:1});
+    const l=this.lines.filter(q=>q[0]<=i).slice(-8);l.forEach(([,[t,col]],k)=>this.text(495,this.fit(495,t,500),10,y+18+14*(8-l.length+k),col||"#000",{shade:false}));this.text(495,"Player: *",10,h-29,"#000",{shade:false});X.fillStyle="#807660";X.fillRect(7,h-44,505,1)}
+  // where a click is on the screen
+  aim(k,c,W,h){const x=W-216,y=h-298;if(k.tile)return this.spot(px(k.tile[0]),FLOOR,pz(k.tile[1]));if(k.foe){const a=this.R.actors[k.foe],[u,v]=this.where(a,c);return this.spot(u,FLOOR-a.d.m.high*a.d.sy*.5,v)}
+    if(k.pray){const n=PRAYERS.findIndex(p=>p[2]==k.pray);return[x+21+n%5*37,y+26+(n/5|0)*37]}if(k.orb)return[W-139,155];if(k.style)return[x+54+(k.style=="smash"?82:0),y+70];if(k.spell){const n=this.H.spells.findIndex(q=>q[0]=="Death Charge");return[x+20+n%7*25,y+20+(n/7|0)*30]}
+    if(k.item){const n=k.item=="surge"?this.bags[Math.max(0,k.i-1)][0].indexOf(30875):k.at??0;return[x+34+Math.max(0,n)%4*42,y+24+(Math.max(0,n)/4|0)*36]}return[W/2,h/2]}
+  mouse(c,i,W,h){const L=this.R.clicks,X=this.x;let n=0;while(n<L.length&&L[n].c<=c)n++;const b=L[n-1],a=L[n],pos=(k,t)=>{this.camera(t);const p=this.aim(k,t,W,h)||[W/2,h/2];this.camera(c);return[Math.max(3,Math.min(W-10,p[0])),Math.max(3,Math.min(h-14,p[1]))]};
+    const A=b?pos(b,b.c):[W*.5,h*.45],from=b?Math.max(b.c+1,a?a.c-13:0):a?a.c-20:0;let p=A,f=0;if(a){const B=pos(a,Math.max(c,a.c)),t=a.c-from;f=t>0?Math.max(0,Math.min(1,(c-from)/t)):1;f=f*f*(3-2*f);const bend=Math.sin(f*Math.PI)*Math.min(18,Math.hypot(B[0]-A[0],B[1]-A[1])*.06);p=[A[0]+(B[0]-A[0])*f+bend,A[1]+(B[1]-A[1])*f-bend]}
+    for(let k=n-1;k>=0&&k>n-14;k--){const q=L[k],age=c-q.c;if(age>22)break;const u=pos(q,q.c);if(q.tile||q.foe){if(k==n-1||!L.slice(k+1,n).some(z=>z.tile||z.foe))if(age<20)this.pic("299."+((q.foe?4:0)+Math.min(3,age/5|0)),u[0]-8,u[1]-8)}else if(age<12){X.strokeStyle=`rgba(255,255,255,${.9-age/14})`;X.lineWidth=2;X.beginPath();X.arc(u[0],u[1],5+age*.9,0,7);X.stroke()}}
+    const over=f>.75&&a?a:b&&c-b.c<12?b:null;if(over)this.hint(over);
+    X.save();X.translate(Math.round(p[0]),Math.round(p[1]));X.beginPath();for(const v of [[0,0],[0,16],[4,12.5],[6.6,18.6],[9.2,17.5],[6.6,11.6],[11.6,11.6]])X.lineTo(...v);X.closePath();X.fillStyle="#fff";X.fill();X.strokeStyle="#000";X.lineWidth=1;X.stroke();X.restore();this.cursor=p}
+  hint(k){const H=this.H,parts=k.tile?[["Walk here"]]:k.foe?(d=>[["Attack "],[this.tool.name(k.foe),"#ff0"],d.level?[" (level-"+d.level+")",d.level>126?"#f00":"#0f0"]:[""]])(this.R.actors[k.foe].d):k.pray?[["Activate "],[PRAYERS.find(p=>p[2]==k.pray)[0],"#ff981f"]]:k.orb?[["Use "],["Special Attack","#0f0"]]:k.style?[[k.style[0].toUpperCase()+k.style.slice(1)]]:k.spell?[["Cast "],["Death Charge","#0f0"]]:k.item=="surge"?[["Drink "],["Surge potion","#ff9040"]]:[["Wield "],[H.names[k.item]||"","#ff9040"]];let x=4;for(const[t,c]of parts)x+=this.text(496,t,x,15,c||"#fff")}
+}
+</script>
 <script type="text/plain" id="late">// Waves 5 to 11. Unlike solver.js the enemies never have to stand still here: every tick is played for every enemy, so pillars, enemies that lose
 // sight of you and the reinforcements all count. A plan is found with a beam search (the best few hundred positions of every tick) with average
 // damage. Real runs roll the damage and make a new plan after every attack.
@@ -1354,10 +1660,19 @@ function line(){const n=run.ticks.length,L=$("line");L.style.gridTemplateColumns
   const row=(name,f,h)=>`<b>${name}</b>`+run.ticks.map((s,i)=>{const[a,c,tip]=f(s,i)||["","",""];return`<button class="c${h?" h":""}" data-t="${i}" tabindex="${h?0:-1}" title="${s.t<0?"Start":"Tick "+s.t}${tip?": "+tip:""}" ${c?`style="background:${c}"`:""}>${a}</button>`}).join("");
   const foe=e=>s=>{const q=s.foes.find(f=>f[0]==e);return q&&(q[1]=="sky"?["!","#ffb000","sky javelin thrown"]:q[1].startsWith("orb")?[{magic:"M",ranged:"R",melee:"X"}[orbStyle(q[1])],WHO[e][1],orbStyle(q[1]).replace("magic","mage")+" orb"]:q[1]=="heal"?["+","#58d68d","heals someone"]:[{magic:"M",ranged:"R",melee:"X"}[q[1]],WHO[e][1],q[1]+" attack"])};
   L.innerHTML=row("Tick",s=>[s.t<0?"-":s.t,"",""],1)+row("You",s=>s.act?[...GUN[s.act.weapon],s.act.weapon]:s.tool?s.tool=="surge"?["+","#7fe3c4","drink a surge potion"]:["DC","#c9a2ff","cast Death Charge"]:s.note.startsWith("Step")?["!","#ffe08a","move off the tile"]:0)+ORDER.slice(3).filter(k=>run.ticks.some(s=>s.hp[k]>0)).map(k=>row(k=="mant2"?"Manti 2":WHO[k][2],foe(k))).join("")+(run.ticks.some(s=>s.foes.length)?row("Pray",prayer):"")}
-const stop=()=>{clearInterval(timer);timer=null},go=n=>{n=Math.max(0,Math.min(run.ticks.length-1,n));map.classList.toggle("go",n==t+1&&!!timer);t=n;if(t==run.ticks.length-1)stop();draw()};
-const play=()=>{if(timer){stop();draw();return}if(t==run.ticks.length-1)t=0;timer=setInterval(()=>go(t+1),+$("speed").value);draw()};
+// how far into this tick we are (0 to 1): the 3D view moves smoothly between ticks
+let since=0,part=1,held=false;const frac=()=>held?part:Math.min(1,part+(performance.now()-since)/+$("speed").value);
+const stop=()=>{if(timer){part=frac();held=true}clearTimeout(timer);timer=null},go=n=>{since=performance.now();part=0;held=false;n=Math.max(0,Math.min(run.ticks.length-1,n));map.classList.toggle("go",n==t+1&&!!timer);t=n;if(t==run.ticks.length-1)stop();draw()};
+const play=()=>{if(timer){stop();draw();return}if(t==run.ticks.length-1)t=0;part=frac();since=performance.now();held=false;const beat=ms=>{timer=setTimeout(()=>{beat(+$("speed").value);go(t+1)},ms)};beat((1-part)*+$("speed").value);draw()};
 function load(i){run=ALL[i];stop();setBeast(run.solve&&run.solve.beast);if(!run.order)run.order=/fastest/i.test(run.name)?2:1;      // wave 4 works for both orb orders: the usual run shows mage first, the fastest one ranged first
   map.classList.remove("go");t=0;$("name").textContent=run.name;$("about").textContent=run.about;line();order();draw()}
+// --- 3D view: the pictures and models are in view3d_data.js, only loaded when you open it
+let game=null,three=false,coming=null;const styleOf=s=>{if(s.pray)return s.pray[0];const f=s.foes.filter(x=>x[1]!="sky"&&x[1]!="heal"&&x[1]!="skyhit").map(x=>orbStyle(x[1]));return f.length?["magic","ranged","melee"].indexOf(f[0]):-1};
+const tool={manti:isManti,orb:orbStyle,extras,pray:styleOf,full:k=>FULL[k],name:k=>game.H.foes[isManti(k)?"mant":k.replace(/\d$/,"")].name||WHO[k][2],say:(s,i)=>{const o=[];if(!i)o.push(["Welcome to the Fortis Colosseum."],[run.name,"#7f0000"]);if(s.t>=0){if(s.tool)o.push([s.tool=="surge"?"You drink some of the surge potion.":"You cast Death Charge.","#00007f"]);if(s.act)o.push(["Tick "+s.t+": "+s.act.weapon+", "+names(s.act.hits)+"."]);if(s.note)o.push([mm(s.note).slice(0,92),"#7f0000"]);if(s.foes.some(f=>f[1]=="heal"))o.push(["The minotaur heals someone to full.","#7f0000"])}if(i==run.ticks.length-1)o.push(["Wave completed! Duration: "+run.time.toFixed(1)+"s","#7f0000"]);return o}};
+const fetch3d=()=>coming=coming||new Promise((a,b)=>{if(globalThis.VIEW3D_DATA)return a();const e=document.createElement("script");e.src="view3d_data.js";e.onload=a;e.onerror=()=>{coming=null;b(Error("The file view3d_data.js is missing. It has to be in the same folder as this page."))};document.head.append(e)}).then(async()=>{const V=(new Function($("view3d").textContent+";return{Game,unpack}"))();game=new V.Game($("game"),await V.unpack(globalThis.VIEW3D_DATA),tool);await game.ready;globalThis.VIEW3D_DATA=0});
+async function open3d(v){three=v;$("three").setAttribute("aria-pressed",v);$("top").classList.toggle("three",v);$("game").hidden=!v;if(!v){draw();return}$("load").textContent=game?"":"Loading the arena...";try{await fetch3d();$("load").textContent="";if(three)frame()}catch(x){$("load").textContent=/WebGL/.test(x.message)?"This browser can't show 3D (WebGL 2 is off).":/atob|decod/i.test(x.message)?"The file view3d_data.js is damaged. Build it again or copy it once more.":x.message}}
+let shown="";function frame(){if(!three||!game)return;if(!setup){if(game.run!=run)game.load(run);const c=(t+frac())*30,k=c+","+$("game").clientWidth+","+$("game").clientHeight+","+game.tiles;if(k!=shown||game.dirty){game.dirty=game.keys.size>0;shown=k;game.draw(c)}}requestAnimationFrame(frame)}
+$("three").onclick=()=>open3d(!three);$("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():$("game").requestFullscreen();$("tiles").onclick=()=>{game.tiles=!game.tiles;$("tiles").setAttribute("aria-pressed",game.tiles)};$("glass").onclick=()=>{game.glass=!game.glass;game.dirty=true;$("glass").setAttribute("aria-pressed",game.glass)};
 $("play").onclick=play;$("next").onclick=()=>{stop();go(t+1)};$("back").onclick=()=>{stop();go(t-1)};$("first").onclick=()=>{stop();go(0)};
 $("speed").onchange=()=>{if(timer){stop();play()}};$("view").onchange=draw;$("line").onclick=e=>{const c=e.target.closest(".c");if(c){stop();go(+c.dataset.t)}};
 const picks=()=>{$("pick").replaceChildren(...ALL.map((r,i)=>new Option(r.name,i)));$("pick").hidden=ALL.length<2;$("pick").value=ALL.indexOf(run)};$("pick").onchange=e=>load(+e.target.value);
@@ -1414,8 +1729,8 @@ function drawSetup(){marks.replaceChildren();fx.replaceChildren();map.classList.
   $("all").dataset.sure="";$("all").disabled=!!busy||!n;$("force").hidden=!isLate(setup.wave);$("all").hidden=isLate(setup.wave);$("all").textContent=n||w?"Solve all spawns for this tile":"All spawns for this tile are saved";$("cancel").textContent=busy?"Stop":"Close";savedList();
   if(!busy)tell(w||(m?savedText(m):flag()||"Ready to solve."),w||(!m&&flag())||(m&&m.ver!=verOf(m.wave))?"warn":"")}
 let lastWave=2;const level=["0","1"];
-function openSetup(){stop();setup={piece:"you",wave:lastWave};setBeast(lastWave==4);$("setup").hidden=false;$("top").querySelector("section").style.visibility="hidden";$("wrap").hidden=$("order").hidden=true;map.classList.add("pick");$("name").textContent="New spawn";$("about").textContent="";draw();$("setup").scrollIntoView({block:"nearest"})}
-function closeSetup(){if(busy)busy.end();busy=batch=null;setup=null;for(const g of GEAR)g.disabled=false;$("setup").hidden=true;$("bar").hidden=true;$("top").querySelector("section").style.visibility="";$("wrap").hidden=$("order").hidden=false;map.classList.remove("pick")}
+let back3d=false;function openSetup(){stop();if(three){back3d=true;open3d(false)}setup={piece:"you",wave:lastWave};setBeast(lastWave==4);$("setup").hidden=false;$("top").querySelector("section").style.visibility="hidden";$("wrap").hidden=$("order").hidden=true;map.classList.add("pick");$("name").textContent="New spawn";$("about").textContent="";draw();$("setup").scrollIntoView({block:"nearest"})}
+function closeSetup(){if(busy)busy.end();busy=batch=null;setup=null;for(const g of GEAR)g.disabled=false;$("setup").hidden=true;$("bar").hidden=true;$("top").querySelector("section").style.visibility="";$("wrap").hidden=$("order").hidden=false;map.classList.remove("pick");if(back3d){back3d=false;open3d(true)}}
 const energy=$("energy").querySelector("input"),arms=$("with").querySelector("select"),charge=$("charge").querySelector("select"),surge=$("surge").querySelector("input"),safe=$("safe").querySelector("select"),force=$("force").querySelector("input"),GEAR=[energy,arms,charge,surge,safe,force];
 const kit=()=>({energy:Math.max(0,Math.min(100,Math.round((+energy.value||0)/5)*5)),charge:+charge.value,surge:surge.checked,safe:!!(setup&&setup.wave>1&&+safe.value),...(setup&&isLate(setup.wave)?{force:force.checked}:{}),with:{claw:arms.value.includes("c"),dinh:arms.value.includes("d")}}),most=k=>Math.floor((k.energy+15*k.charge+25*k.surge)/50);
 force.onchange=()=>{if(force.checked){spawn.you=[8,11];for(const k of BIG)if(spawn[k]&&shut(spawn[k]))spawn[k]=free()}if(!busy)draw()};
@@ -1550,6 +1865,6 @@ const entries=(name,r,info)=>[{name:name+": most common run",time:r.usual.time,t
   {name:name+": fastest run",time:r.fastest.time,ticks:r.fastest.ticks,solve:info,about:`${r.fastest.time.toFixed(1)}s, the fastest of ${r.tries.toLocaleString("en")} tries (it happened ${r.fastest.count==1?"once":r.fastest.count+" times"}). The order averages ${r.average.toFixed(1)}s.`}];
 $("solve").onclick=()=>{const m=here();m&&m.average!=null?show(m):solve()};$("again").onclick=solve;
 picks();load(0);unlock();
-globalThis.PAGE={saved,lineups,todo,keyOf,kit,solveAll,setBatch:v=>{batch=v},ALL,spawn,solve,openSetup,entries,draw,get busy(){return busy},G};
+globalThis.PAGE={get game(){return game},open3d,go:n=>{stop();go(n)},at:(n,f)=>{stop();go(n);part=f;held=true},saved,lineups,todo,keyOf,kit,solveAll,setBatch:v=>{batch=v},ALL,spawn,solve,openSetup,entries,draw,get busy(){return busy},G};
 }
 </script></body></html>
