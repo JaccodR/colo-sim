@@ -57,7 +57,7 @@ main.three #game{height:max(320px,calc(100vh - var(--rest,330px)))}main.three #n
 <section><div id="now"><span id="tick"></span><span id="time"></span></div><div id="say" aria-live="polite"></div><div id="bars"></div>
 <nav><button id="play">Play</button><button id="back" aria-label="One tick back">&#9664; 1</button><button id="next" aria-label="One tick forward">1 &#9654;</button><button id="first">Restart</button><button id="new">New spawn</button>
 <button id="three" aria-pressed="false">3D view</button>
-<select id="speed" aria-label="Playback speed"><option value="600">Game speed</option><option value="1200" selected>Half speed</option><option value="2400">Quarter speed</option></select>
+<select id="speed" aria-label="Playback speed"><option value="300">2x speed</option><option value="600" selected>Game speed</option><option value="1200">Half speed</option><option value="2400">Quarter speed</option></select>
 <select id="view" aria-label="Map view"><option value="near">Zoomed in</option><option value="all">Whole arena</option></select><select id="pick" aria-label="Solution"></select></nav>
 <p id="keys">Space plays, arrow keys step one tick. Click any tick below to jump to it.</p></section></div>
 <div id="wrap"><div id="line"></div></div>
@@ -1728,9 +1728,9 @@ function line(){const n=run.ticks.length,L=$("line");L.style.gridTemplateColumns
   const foe=e=>s=>{const q=s.foes.find(f=>f[0]==e);return q&&(q[1]=="sky"?["!","#ffb000","sky javelin thrown"]:q[1].startsWith("orb")?[{magic:"M",ranged:"R",melee:"X"}[orbStyle(q[1])],WHO[e][1],orbStyle(q[1]).replace("magic","mage")+" orb"]:q[1]=="heal"?["+","#58d68d","heals someone"]:[{magic:"M",ranged:"R",melee:"X"}[q[1]],WHO[e][1],q[1]+" attack"])};
   L.innerHTML=row("Tick",s=>[s.t<0?"-":s.t,"",""],1)+row("You",s=>s.act?[...GUN[s.act.weapon],s.act.weapon]:s.tool?s.tool=="surge"?["+","#7fe3c4","drink a surge potion"]:["DC","#c9a2ff","cast Death Charge"]:s.note.startsWith("Step")?["!","#ffe08a","move off the tile"]:0)+ORDER.slice(3).filter(k=>run.ticks.some(s=>s.hp[k]>0)).map(k=>row(k=="mant2"?"Manti 2":WHO[k][2],foe(k))).join("")+(run.ticks.some(s=>s.foes.length)?row("Pray",prayer):"")}
 // how far into this tick we are (0 to 1): the 3D view moves smoothly between ticks
-let since=0,part=1,held=false;const frac=()=>held?part:Math.min(1,part+(performance.now()-since)/+$("speed").value);
+let since=0,part=1,held=false,pace=600;const frac=()=>held?part:Math.min(1,part+(performance.now()-since)/pace);
 const stop=()=>{if(timer){part=frac();held=true}clearTimeout(timer);timer=null},go=n=>{since=performance.now();part=0;held=false;n=Math.max(0,Math.min(run.ticks.length-1,n));map.classList.toggle("go",n==t+1&&!!timer);t=n;if(t==run.ticks.length-1)stop();draw()};
-const play=()=>{if(timer){stop();draw();return}if(t==run.ticks.length-1)t=0;part=frac();since=performance.now();held=false;const beat=ms=>{timer=setTimeout(()=>{beat(+$("speed").value);go(t+1)},ms)};beat((1-part)*+$("speed").value);draw()};
+const play=()=>{if(timer){stop();draw();return}if(t==run.ticks.length-1)t=0;part=frac();pace=+$("speed").value;since=performance.now()-part*pace;part=0;const p0=(performance.now()-since)/pace;held=false;const beat=ms=>{timer=setTimeout(()=>{beat(pace);go(t+1)},ms)};beat((1-p0)*pace);draw()};
 function load(i){run=ALL[i];for(const s of run.ticks)if(s.act&&s.act.weapon=="Obligator smash")s.act.weapon="Obligator";if(run.solve&&run.solve.late&&!run.landed){run.ticks=settle(run);run.landed=1;delete run.extra;delete run.box}if(!run.clawed){run.ticks=run.ticks.map(s=>({...s}));claws(run.ticks);run.clawed=1;delete run.extra}stop();setBeast(run.solve&&run.solve.beast);if(!run.order)run.order=/fastest/i.test(run.name)?2:1;      // wave 4 works for both orb orders: the usual run shows mage first, the fastest one ranged first
   map.classList.remove("go");t=0;$("name").textContent=run.name;$("about").textContent=run.about;line();order();draw();fit()}
 // --- 3D view: the pictures and models are in view3d_data.js, only loaded when you open it
