@@ -1260,6 +1260,7 @@ function clicks(run,out,H){
 
 /* The game screen: camera, people, effects, interface, cursor. Needs gl.js and motion.js */
 "use strict";
+const NAME="morski pes";                                                       // chat box line: place, font and colours from the game's interface 162 and its scripts 223 and 923
 const PRAYERS=[["Thick Skin",115],["Burst of Strength",116],["Clarity of Thought",117],["Sharp Eye",133],["Mystic Will",134],["Rock Skin",118],["Superhuman Strength",119],["Improved Reflexes",120],["Rapid Restore",121],["Rapid Heal",122],["Protect Item",123],["Hawk Eye",502],["Mystic Lore",503],["Steel Skin",124],["Ultimate Strength",125],["Incredible Reflexes",126],["Protect from Magic",127,"magic"],["Protect from Missiles",128,"ranged"],["Protect from Melee",129,"melee"],["Eagle Eye",504],["Mystic Might",505],["Retribution",131],["Redemption",130],["Smite",132],["Preserve",947],["Chivalry",945],["Zeal",8595,"piety"],["Rigour",1420,"rigour"],["Augury",1421,"augury"]];
 const TABS=["combat","stats","quests","pack","worn","prayer","magic"],WORN={head:[77,4,156],cape:[36,43,157],neck:[77,43,158],weapon:[21,82,159],body:[77,82,161],shield:[133,82,162],legs:[77,122,163],hands:[21,162,164],feet:[77,162,165],ring:[133,162,160],ammo:[118,43,166]};
 const FLOOR=-1360;
@@ -1339,7 +1340,7 @@ class Game{
   }
   stance(c){let s="thrust";for(const k of this.R.clicks)if(k.style&&k.c<=c)s=k.style;return s}
   chat(i,h){const X=this.x,y=h-165;this.pic(1017,0,y);this.pic(1018,0,h-23);["All","Game","Public","Private","Channel","Clan","Trade"].forEach((t,k)=>{this.pic(3051,3+62*k,h-23);this.text(494,t,31+62*k,h-23+(k?10:15),"#fff",{mid:1});if(k)this.text(494,"On",31+62*k,h-3,"#0f0",{mid:1})});this.pic(3057,437,h-23);this.text(494,"Report",476,h-8,"#fff",{mid:1});
-    const l=this.lines.filter(q=>q[0]<=i).slice(-8);l.forEach(([,[t,col]],k)=>this.text(495,this.fit(495,t,500),10,y+18+14*(8-l.length+k),col||"#000",{shade:false}));this.text(495,"Player: *",10,h-29,"#000",{shade:false});X.fillStyle="#807660";X.fillRect(7,h-44,505,1)}
+    const l=this.lines.filter(q=>q[0]<=i).slice(-8);l.forEach(([,[t,col]],k)=>this.text(495,this.fit(495,t,500),10,y+18+14*(8-l.length+k),col||"#000",{shade:false}));const w=this.text(495,NAME+": ",10,h-33,"#000",{shade:false});this.text(495,"*",10+w,h-33,"#00f",{shade:false});X.fillStyle="#807660";X.fillRect(7,h-45,505,1)}
   // where a click is on the screen
   aim(k,c,W,h){const x=W-216,y=h-298;if(k.tile)return this.spot(px(k.tile[0]),FLOOR,pz(k.tile[1]));if(k.foe){const a=this.R.actors[k.foe],[u,v]=this.where(a,c);return this.spot(u,FLOOR-a.d.m.high*a.d.sy*.5,v)}
     if(k.pray){const n=PRAYERS.findIndex(p=>p[2]==k.pray);return[x+21+n%5*37,y+26+(n/5|0)*37]}if(k.orb)return[W-139,155];if(k.style)return[x+54+(k.style=="smash"?82:0),y+70];if(k.spell){const n=this.H.spells.findIndex(q=>q[0]=="Death Charge");return[x+20+n%7*25,y+20+(n/7|0)*30]}
