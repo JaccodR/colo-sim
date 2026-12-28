@@ -67,6 +67,7 @@ main.three #game{height:max(320px,calc(100vh - var(--rest,330px)))}main.three #n
 <li>Death Charge is the upgraded one from Yama: 15% for each of the first 2 kills within a minute of casting. The surge potion gives 25%, once every 5 minutes. Energy never goes above 100% (OSRS Wiki). Assumed: both take one tick's click and don't delay your attack, the energy is there one tick after the killing hit lands, and a kill by your thrall's hit doesn't count. You cast and drink on a tick without another click, only once all of its energy fits (Death Charge at 70% or lower, the potion at 75% or lower), and only if it gives you a spec you otherwise couldn't do.</li>
 <li>Every solve is saved in this browser under its exact inputs: wave, starting tile, spawns, energy, Death Charge, surge pot and spec weapons. Two javs the other way round count as the same spawn. Clearing your browser data removes them, a saved file doesn't.</li>
 <li>The end of a wave: the timer stops when the last body is gone. An enemy starts to die the tick after the hit that kills it, or on that same tick if another hit on it is still coming, but never within 3 ticks of its last step. The body then stays 3 ticks, or 4 for the manticore, shockwave colossus and minotaur (measured in recorded runs by scimgg).</li>
+<li>A melee hit shows 1 tick after the swing. Claw hits 3 and 4 come a tick after the first two; only their total is rolled, so how it is split is a guess.</li>
 <li>Bows and crossbows land later than melee: 1 tick, 2 from 3 tiles away and 3 from 9 tiles away (OSRS Wiki). Assumed: the venator bow follows this too, and its last bounce comes 1 tick after that.</li>
 <li>3D view: same replay, drawn with the models, animations and effects of the game itself. The clicks are worked out from the solve: it shows one possible way to click it, spread over the 0.6 seconds before each tick, and gear, its prayer and the obligator style are switched right after your last attack. Assumed: your backpack layout, where the thrall floats, and that your HP orb stays at 99. A hit you didn't pray shows "?", because the solve doesn't roll that damage. Frem attacks only show when they are in the solve.</li>
 <li>The shadow on the melee frem always comes first and kills it. The frems start in the centre.</li>
@@ -923,7 +924,8 @@ function makeSolver(D, WALL, small) {
     const CEN = { berserker: T(17, 16), archer: T(16, 17), seer: T(17, 17) }, SIDE = { berserker: -N, archer: -1, seer: 1 }, C = Q.C;
     const last = end - 2, by = new Map(log.map(a => [a.t, a])), land = []; for (let i = 0; i < last + 12; i++) land.push([]);
     for (const a of log) for (const [t, x, d, th] of a.out) land[t].push([IDS[x], d, th ? "thrall" : GUN[a.e.kind]]);
-    land[2 + Math.floor(far(CEN.berserker, W.p0) / 3)].push(["berserker", 48, "Tumeken's shadow"]);
+    // shadow: 2 + floor((1 + distance) / 3) after melee (OSRS Wiki), from where the frem is after its first step
+    const step2 = (u, v) => u + sign(v - u) * Math.min(2, Math.abs(v - u)), frem = T(step2(X(CEN.berserker), X(W.p0)), step2(Y(CEN.berserker), Y(W.p0) - 1)); land[3 + Math.floor((1 + far(frem, W.p0)) / 3)].push(["berserker", 48, "Tumeken's shadow"]);
     const h = { berserker: 48, archer: 50, seer: 50, serpent: W.s0 == NONE ? 0 : 125, jav: W.j0 == NONE ? 0 : HP[J], jav2: W.k0 == NONE ? 0 : 220 }, pos = { ...CEN, serpent: W.s0, jav: W.j0, jav2: W.k0 };
     const np = Q.open.pre ? Q.open.pre.seq.length : 0, main = log[np], path = Q.open.when.get(Q.open.src[main.from >= 0 ? main.from : main.tile])[1], stacked = laps(C.s, C.j, C.k), sky = new Map(), due = { serpent: 0, jav: 0, jav2: 0 }, shots = { jav: 0, jav2: 0 }, orb = { spot: 0, next: 0, last: -1 }, trouble = [];
     let p = W.p0, sc = 0, jm = 0, km = 0; const xy = q => [X(q), Y(q)];
@@ -1179,8 +1181,8 @@ function bake(P,run,tool){                                                    //
   const shoot=(id,c0,c1,from,to,h0,h1,slope,ahead)=>out.shots.push({id,c0,c1:Math.max(c0+3,c1),from,to,h0,h1,slope,ahead,P:null});
   const splat=(c,k,d,type)=>out.splats.push({c,k,d,type});
   const tileOf=(s,k)=>s.pos[k],gap=(s,k)=>{const n=out.actors[k].size,p=tileOf(s,k)||T[Math.max(0,T.indexOf(s)-1)].pos[k];return Math.max(p[0]-s.you[0],s.you[0]-p[0]-n+1,s.you[1]-p[1],p[1]-n+1-s.you[1],0)};
-  // when each enemy starts to die: the tick after its last hit (waves 1 to 4 show a hit one tick later than it was swung, so there it is the same tick), and the last body goes exactly when the wave ends
-  const stay=k=>/^(mant|shock|mino)/.test(type(k))?120:90,dies={},late=!!(run.solve&&run.solve.tries),stop=cyc(T.length-1);for(const k of keys)for(let i=1;i<T.length;i++)if(T[i-1].hp[k]>0&&!(T[i].hp[k]>0)){dies[k]=Math.max(cyc(i),Math.min(cyc(i)+(late?30:0),stop-stay(k)));break}
+  // when each enemy starts to die: the tick its last hit shows, and the last body goes exactly when the wave ends
+  const stay=k=>/^(mant|shock|mino)/.test(type(k))?120:90,dies={},stop=cyc(T.length-1);for(const k of keys)for(let i=1;i<T.length;i++)if(T[i-1].hp[k]>0&&!(T[i].hp[k]>0)){dies[k]=Math.max(cyc(i),Math.min(cyc(i),stop-stay(k)));break}
   {const k=Object.keys(dies).sort((a,b)=>dies[b]+stay(b)-dies[a]-stay(a))[0];if(k)dies[k]=Math.max(dies[k],stop-stay(k))}
   T.forEach((s,i)=>{const c=cyc(i),b=T[i-1];
     // --- walking
@@ -1196,9 +1198,9 @@ function bake(P,run,tool){                                                    //
       later(c,()=>{you.aim=first;you.play(smash?w.hit2:w.hit)});
       const d=gap(s,first);
       if(g=="Tumeken's shadow"){spot(c,2125,"you",0);shoot(2126,c+51,Math.min(end(0),c+46+10*Math.max(1,d)+20),"you",first,172,124,16,64);spot(Math.min(end(0),c+66+10*Math.max(1,d)),2127,first,124)}
-      else if(g=="Twisted bow"){spot(c,1116,"you",384);shoot(1120,c+41,Math.min(end(0)+5,c+46+5*d+5),"you",first,160,144,15,11)}
-      else if(g=="Ascension crossbow")shoot(4439,c+Math.min(41,Math.max(12,end(0)-c-30)),Math.max(c+30,Math.min(end(0)+4,c+46+5*d)),"you",first,152,144,5,11);
-      else if(g=="Venator bow"){spot(c,2289,"you",384);let from="you",t=Math.min(end(0),c+41+5*d+5);shoot(2291,c+Math.min(41,Math.max(20,t-c-20)),t,"you",first,160,144,12,11);h.slice(1).forEach((k,n)=>{const e=Math.max(t+12,end([...new Set(h)].indexOf(k)));shoot(2291,t,e,h[n],k,144,144,8,11);t=e})}
+      else if(g=="Twisted bow"){spot(c,1116,"you",384);shoot(1120,c+41,Math.min(end(0),c+46+5*d),"you",first,160,144,15,11)}
+      else if(g=="Ascension crossbow")shoot(4439,c+41,Math.min(end(0),c+46+5*d),"you",first,152,144,5,11);
+      else if(g=="Venator bow"){spot(c,2289,"you",384);let from="you",t=Math.min(end(0),c+46+5*d);shoot(2291,c+41,t,"you",first,160,144,12,11);h.slice(1).forEach((k,n)=>{const e=Math.max(t+5,end([...new Set(h)].indexOf(k)));shoot(2291,t,e,h[n],k,144,144,8,11);t=e})}
       else if(g=="Dragon claws")spot(c,1171,"you",96*4/4);
       else if(g=="Obligator"&&!smash)spot(c,4423,"you",0);
       else if(g=="Dinh's bulwark")spot(c,1336,"you",0);
@@ -1280,7 +1282,7 @@ class Game{
     const bag=[m("Venator bow"),D.cape,D.head,D.body, D.neck,D.hands,D.ring,D.legs, m("Scythe"),M.hands,m("Ascension crossbow"),m("Obligator"), M.neck,m("Blade of Saeldor"),m("Twisted bow"),30875, m("Dragon claws"),m("Dinh's bulwark"),3024,23733, 3024,3024,3024,23685, 25818,6685,6685,27281];
     this.bags=[];let c=0,b=bag,w=worn;for(let i=0;i<T.length;i++){for(;c<R.clicks.length&&R.clicks[c].i<=i;c++){const k=R.clicks[c];if(k.tab!="pack"||k.item=="surge")continue;const n=b.indexOf(k.item),s=this.slot[k.item];k.at=n;if(n<0)continue;b=b.slice();w={...w};b[n]=w[s]||0;w[s]=k.item;}this.bags.push([b,w])}
     let pt="pack";this.tabs=[];for(const k of R.clicks)if(k.tab&&k.tab!=pt){this.tabs.push([k.c-6,k.tab]);pt=k.tab}}
-  talk(){const T=this.run.ticks,out=[];T.forEach((s,i)=>{const c=(i-1)*30+10;for(const m of this.tool.say(s,i))out.push([Math.max(0,c),m])});this.lines=out}
+  talk(){const T=this.run.ticks,out=[];T.forEach((s,i)=>{const c=i*30;for(const m of this.tool.say(s,i))out.push([Math.max(0,c),m])});this.lines=out}
   camera(c){const R=this.R,W=this.gl.width,H=this.gl.height,x=this.mix(R.fx,c),z=this.mix(R.fz,c);this.stage.camera(x,FLOOR-50,z,this.pitch,this.yaw,this.pitch*3+600,(this.hand?this.zoom:this.now=this.wide(c))*H/334)}
   // until you zoom yourself, the camera zooms out a little for clicks that would be outside the view
   wide(c){const k=this.ui.width+","+this.ui.height+","+this.yaw+","+this.pitch;if(this.fitFor!=k||this.fitRun!=this.R){this.fitFor=k;this.fitRun=this.R;const h=this.hand;this.needs=[];const W=this.ui.width/this.s,H=this.ui.height/this.s;for(const q of this.R.clicks)if(q.tile||q.foe){let z=this.zoom;for(;z>160;z-=10){this.hand=true;const o=this.zoom;this.zoom=z;this.camera(q.c);this.zoom=o;const p=this.aim(q,q.c,W,H);if(p&&p[0]>12&&p[1]>12&&p[0]<W-12&&p[1]<H-12&&!(p[0]>W-245&&p[1]>H-340)&&!(p[0]>W-211&&p[1]<190)&&!(W>=770&&p[0]<522&&p[1]>H-168))break}if(z<this.zoom)this.needs.push([q.c,Math.max(z,160)])}this.hand=h}
@@ -1695,7 +1697,7 @@ function line(){const n=run.ticks.length,L=$("line");L.style.gridTemplateColumns
 let since=0,part=1,held=false;const frac=()=>held?part:Math.min(1,part+(performance.now()-since)/+$("speed").value);
 const stop=()=>{if(timer){part=frac();held=true}clearTimeout(timer);timer=null},go=n=>{since=performance.now();part=0;held=false;n=Math.max(0,Math.min(run.ticks.length-1,n));map.classList.toggle("go",n==t+1&&!!timer);t=n;if(t==run.ticks.length-1)stop();draw()};
 const play=()=>{if(timer){stop();draw();return}if(t==run.ticks.length-1)t=0;part=frac();since=performance.now();held=false;const beat=ms=>{timer=setTimeout(()=>{beat(+$("speed").value);go(t+1)},ms)};beat((1-part)*+$("speed").value);draw()};
-function load(i){run=ALL[i];stop();setBeast(run.solve&&run.solve.beast);if(!run.order)run.order=/fastest/i.test(run.name)?2:1;      // wave 4 works for both orb orders: the usual run shows mage first, the fastest one ranged first
+function load(i){run=ALL[i];if(run.solve&&run.solve.late&&!run.landed){run.ticks=settle(run);run.landed=1;delete run.extra;delete run.box}if(!run.clawed){run.ticks=run.ticks.map(s=>({...s}));claws(run.ticks);run.clawed=1;delete run.extra}stop();setBeast(run.solve&&run.solve.beast);if(!run.order)run.order=/fastest/i.test(run.name)?2:1;      // wave 4 works for both orb orders: the usual run shows mage first, the fastest one ranged first
   map.classList.remove("go");t=0;$("name").textContent=run.name;$("about").textContent=run.about;line();order();draw();fit()}
 // --- 3D view: the pictures and models are in view3d_data.js, only loaded when you open it
 let game=null,three=false,coming=null;const styleOf=s=>{if(s.pray)return s.pray[0];const f=s.foes.filter(x=>x[1]!="sky"&&x[1]!="heal"&&x[1]!="skyhit").map(x=>orbStyle(x[1]));return f.length?["magic","ranged","melee"].indexOf(f[0]):-1};
@@ -1704,7 +1706,7 @@ const fetch3d=()=>coming=coming||new Promise((a,b)=>{if(globalThis.VIEW3D_DATA)r
 async function open3d(v){three=v;$("three").setAttribute("aria-pressed",v);$("top").classList.toggle("three",v);document.querySelector("main").classList.toggle("three",v);$("game").hidden=!v;fit();if(!v){draw();return}$("load").textContent=game?"":"Loading the arena...";try{await fetch3d();$("load").textContent="";if(three)frame()}catch(x){$("load").textContent=/WebGL/.test(x.message)?"This browser can't show 3D (WebGL 2 is off).":/atob|decod/i.test(x.message)?"The file view3d_data.js is damaged. Build it again or copy it once more.":x.message}}
 // the 3D view gets the height that is left after the title, the buttons and the tick chart
   function fit(){if(!three)return;const h=e=>e&&e.offsetHeight||0,m=document.querySelector("main");m.style.setProperty("--rest",Math.ceil(h(m.querySelector("header"))+h(m.querySelector("nav"))+h($("wrap"))+8*4+4)+"px")}addEventListener("resize",fit);
-let shown="";function frame(){if(!three||!game)return;if(!setup){if(game.run!=run)game.load(run);const c=(t+frac())*30,k=c+","+$("game").clientWidth+","+$("game").clientHeight+","+game.tiles;if(k!=shown||game.dirty){game.dirty=game.keys.size>0;shown=k;game.draw(c)}}requestAnimationFrame(frame)}
+let shown="";function frame(){if(!three||!game)return;if(!setup){if(game.run!=run)game.load(run);const c=Math.min((t+frac())*30,t*30+29.99),k=c+","+$("game").clientWidth+","+$("game").clientHeight+","+game.tiles;if(k!=shown||game.dirty){game.dirty=game.keys.size>0;shown=k;game.draw(c)}}requestAnimationFrame(frame)}
 $("three").onclick=()=>open3d(!three);$("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():$("game").requestFullscreen();$("tiles").onclick=()=>{game.tiles=!game.tiles;$("tiles").setAttribute("aria-pressed",game.tiles)};$("glass").onclick=()=>{game.glass=!game.glass;game.dirty=true;$("glass").setAttribute("aria-pressed",game.glass)};
 $("play").onclick=play;$("next").onclick=()=>{stop();go(t+1)};$("back").onclick=()=>{stop();go(t-1)};$("first").onclick=()=>{stop();go(0)};
 $("speed").onchange=()=>{if(timer){stop();play()}};$("view").onchange=draw;$("line").onclick=e=>{const c=e.target.closest(".c");if(c){stop();go(+c.dataset.t)}};
@@ -1807,7 +1809,7 @@ async function workLate(c,wave,at,arm,go){const v=lateSetup(wave,at,arm),ok=()=>
     if(B){const same=tell2(best[2]).info,d=B.info.average-same.average,h=B.info.took-same.took;list.push(made(o,"second best plan",`Another way to start. Over the same 40 runs it was ${Math.abs(d)<.05?"as fast as":Math.abs(d).toFixed(1)+"s "+(d>0?"slower":"faster")+" than"} the best plan on average${Math.abs(h)>=.5?` and lost ${Math.abs(h).toFixed(1)} HP ${h>0?"more":"less"}`:""}. This is a usual run of it: ${(o.end*.6).toFixed(1)}s.`,{...B.info,second:true}))}
     return list}
 // a run of late.js in the form that the playback draws
-function film(r,wave,at){const n={},ids=r.kinds.map(k=>{const b=LATER[k];n[b]=(n[b]||0)+1;return b+(n[b]>1?n[b]:"")}),xy=p=>[p%34,p/34|0],you=at.you,land=2+Math.floor(Math.max(Math.abs(17-you[0]),Math.abs(16-you[1]))/3),how={ven:"bounce",thrust:"chain",scythe:"arc",dinh:"area"},gun={ven:"Venator bow",thrust:"Obligator",smash:"Obligator",scythe:"Scythe",blade:"Blade of Saeldor",tbow:"Twisted bow",xbow:"Ascension crossbow",claw:"Dragon claws",dinh:"Dinh's bulwark"},pace={ven:4,thrust:5,smash:3,scythe:5,blade:4,tbow:5,xbow:2,claw:4,dinh:5};
+function film(r,wave,at){const n={},ids=r.kinds.map(k=>{const b=LATER[k];n[b]=(n[b]||0)+1;return b+(n[b]>1?n[b]:"")}),xy=p=>[p%34,p/34|0],you=at.you,two=(u,v)=>u+Math.sign(v-u)*Math.min(2,Math.abs(v-u)),land=3+Math.floor((1+Math.max(Math.abs(two(17,you[0])-you[0]),Math.abs(two(16,you[1]-1)-you[1])))/3),how={ven:"bounce",thrust:"chain",scythe:"arc",dinh:"area"},gun={ven:"Venator bow",thrust:"Obligator",smash:"Obligator",scythe:"Scythe",blade:"Blade of Saeldor",tbow:"Twisted bow",xbow:"Ascension crossbow",claw:"Dragon claws",dinh:"Dinh's bulwark"},pace={ven:4,thrust:5,smash:3,scythe:5,blade:4,tbow:5,xbow:2,claw:4,dinh:5};
   const start={berserker:[17,16],archer:[16,17],seer:[17,17]};ids.forEach((k,i)=>{if(i>1&&at[k])start[k]=at[k]});let was=start.berserker;
   const out=[{t:-1,you,pos:start,hp:{berserker:48,...Object.fromEntries(ids.map((k,i)=>[k,r.ticks[0].hp[i]]))},act:null,foes:[],splats:[],sky:[],note:"",energy:r.ticks[0].energy}];
   for(const s of r.ticks){const y=xy(s.p),pos={},hp={berserker:s.t<land?48:0},a=s.act;ids.forEach((k,i)=>{hp[k]=s.hp[i];if(s.pos[i]<1155)pos[k]=xy(s.pos[i])});const go=(u,v)=>u+Math.sign(v-u)*Math.min(2,Math.abs(v-u));if(s.t<=land)was=[go(was[0],y[0]),go(was[1],y[1]-1)];pos.berserker=was;
@@ -1815,7 +1817,16 @@ function film(r,wave,at){const n={},ids=r.kinds.map(k=>{const b=LATER[k];n[b]=(n
     out.push({t:s.t,you:y,pos,hp,energy:s.energy,over:a&&a.m>=0?xy(a.m):null,drag:!!(a&&a.drag),red:k,tool:a&&a.tool||undefined,kind:a&&a.kind||undefined,act:s.t==0?{weapon:"Tumeken's shadow",hits:["berserker"],how:"line",speed:5}:a&&a.kind?{weapon:gun[a.kind],hits:s.hits.map(i=>ids[i]),how:how[a.kind]||"line",speed:pace[a.kind]}:null,
       foes:s.foes.filter(f=>f[0]>=0).map(f=>[ids[f[0]],f[1]]),pray:s.pray,splats:[...(s.t==land?[["berserker",48,"Tumeken's shadow"]]:[]),...s.splats.map(([i,d,th])=>[ids[i],d,th?"thrall":""])],sky:s.sky.map(([l,p])=>[...xy(p),l]),
       note:under?"You are under the "+SAY[k]+": click attack on it now, so it holds still":skyhit?"The sky javelin hits you here":s.t==65&&s.hp.some((h,i)=>h>0&&!(out[out.length-1].hp[ids[i]]>0))?"Reinforcements":""})}
-  for(let e=out[out.length-1];e.t<r.end-2;)out.push(e={...e,t:e.t+1,over:null,drag:false,red:null,tool:undefined,kind:undefined,act:null,foes:[],splats:[],sky:[],pray:e.pray,note:""});   // until the last body is gone
+  return out}
+// the late engine counts a hit on the tick of the swing. In the game you see it one tick later (melee; bows later still), so every replay of waves 5 to 11 gets that when it opens, older saves too
+// dragon claws: the first two hits land with melee, the last two a tick later. The solvers only roll the total, so how it is split is a guess (a half, a quarter, two eighths)
+function claws(T){T.forEach((s,i)=>{if(!s.act||s.act.weapon!="Dragon claws")return;const k=s.act.hits[0],a=T[i+1],b=T[i+2],n=b?b.splats.findIndex(q=>q[0]==k&&q[2]!="thrall"):-1;if(n<0)return;const[,d,w]=b.splats[n],x=Math.ceil(d/2),y=Math.floor(d/4),z=Math.ceil((d-x-y)/2);
+  a.splats=[...a.splats,[k,x,w],[k,y,w]];a.hp={...a.hp,[k]:a.hp[k]-x-y};b.splats=[...b.splats.slice(0,n),[k,z,w],[k,d-x-y-z,w],...b.splats.slice(n+1)]})}
+function settle(r){const out=[],T=r.ticks,mine=q=>q[2]=="Tumeken's shadow",end=Math.round(r.time/.6)-2;let old=null;
+  for(const s of T){if(old==null){out.push(s);old=s;continue}const hp={...s.hp},sum=k=>s.splats.reduce((n,q)=>n+(q[0]==k&&!mine(q)?q[1]:0),0);for(const k in hp)if(k!="berserker"&&!(s.pos[k]&&!old.pos[k]&&s.hp[k]>0))hp[k]=s.hp[k]+sum(k)>old.hp[k]?FULL[k]:old.hp[k];
+    const paid=Math.max(0,s.energy-old.energy+(s.kind=="claw"||s.kind=="dinh"?50:0)-(s.tool=="surge"?25:0))||0;out.push({...s,hp,energy:s.energy==null?undefined:s.energy-paid,splats:[...s.splats.filter(mine),...old.splats.filter(q=>!mine(q))]});old=s}
+  // and it runs on until the last body is gone
+  for(let e=out[out.length-1],z=old;e.t<end;z=null)out.push(e={...e,t:e.t+1,hp:z?z.hp:e.hp,energy:z?z.energy:e.energy,splats:z?z.splats.filter(q=>!mine(q)):[],over:null,drag:false,red:null,tool:undefined,kind:undefined,act:null,foes:[],sky:[],note:""});
   return out}
 function orderLate(o){const r=run.solve,el=(n,x,p)=>{const e=document.createElement(n);e.textContent=x;p.append(e);return e};
   el("h2",(r.second?"Second best plan: ":"")+r.average.toFixed(1)+"s on average",o);el("p",(r.energy||r.charge||r.surge?"With "+[r.energy+"% spec energy",r.charge&&"Death Charge",r.surge&&"a surge potion"].filter(Boolean).join(", ")+". ":"")+"1 in 10 runs is under "+r.spread[1].toFixed(1)+"s, half under "+r.spread[2].toFixed(1)+"s, 9 in 10 under "+r.spread[3].toFixed(1)+"s. "+(r.took<.05?"You never get hit through your prayer.":"You lose "+(r.took<1?"less than 1 HP":"about "+r.took.toFixed(0)+" HP")+" per run to hits you can't pray against; "+pct(r.clean)+" of runs have none.")+(r.before40>0?" "+pct(r.before40)+" of runs end before the reinforcements come.":"")+(r.mino&&r.healed!=null?r.healed?" After unlucky hits the minotaur still heals someone in "+r.healed+" of "+r.tries+" runs.":" The minotaur never heals anyone.":"")+(r.stuck?" In "+r.stuck+" of "+r.tries+" runs it found no way to finish.":""),o);
@@ -1899,6 +1910,6 @@ const entries=(name,r,info)=>[{name:name+": most common run",time:r.usual.time,t
   {name:name+": fastest run",time:r.fastest.time,ticks:r.fastest.ticks,solve:info,about:`${r.fastest.time.toFixed(1)}s, the fastest of ${r.tries.toLocaleString("en")} tries (it happened ${r.fastest.count==1?"once":r.fastest.count+" times"}). The order averages ${r.average.toFixed(1)}s.`}];
 $("solve").onclick=()=>{const m=here();m&&m.average!=null?show(m):solve()};$("again").onclick=solve;
 picks();load(0);unlock();
-globalThis.PAGE={get game(){return game},open3d,go:n=>{stop();go(n)},at:(n,f)=>{stop();go(n);part=f;held=true},saved,lineups,todo,keyOf,kit,solveAll,setBatch:v=>{batch=v},ALL,spawn,solve,openSetup,entries,draw,get busy(){return busy},G};
+globalThis.PAGE={settle,claws,get game(){return game},open3d,go:n=>{stop();go(n)},at:(n,f)=>{stop();go(n);part=f;held=true},saved,lineups,todo,keyOf,kit,solveAll,setBatch:v=>{batch=v},ALL,spawn,solve,openSetup,entries,draw,get busy(){return busy},G};
 }
 </script></body></html>
