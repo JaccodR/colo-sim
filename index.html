@@ -90,9 +90,10 @@ main.three #game{height:max(320px,calc(100vh - var(--rest,330px)))}main.three #n
 <li>Two manticores throw 5 ticks apart and in the same orb order. The solver only knows that order once the first orb shows.</li>
 <li>In waves 5 to 11 it counts the hits you can't pray against: on each tick you pray against the biggest one, the others hit you 70% of the time (a guess) for half their maximum. 1 HP is worth one and a half ticks. The frems' hits do count here. Numbers are averages, so a single hit can be much bigger. The jaguar, the minotaur and the frems only hit you when they stand next to you.</li>
 <li>No obligator: the solver plays without it, thrust and smash. To compare, solve the same spawn with and without.</li>
-<li>Human mode (waves 5 to 11): after the shadow you go to 7,10, west of the northwest pillar, and stay there until your first venator bow hit on the mage frem. That frem dies first, then the range frem with the blade. After that, things that are hard to do cost time in the search, so it only does them when they save more: running over an enemy to stack 0.6s, standing under one 0.9s, attacking while you run in 0.2s, walking 0.15s a tick. Leaving an enemy with 60 HP or less alive costs 0.24s a tick, and 1.8s more for every attack that skips it, except Dinh's. Every living enemy costs a little too, so it works them down one by one. In waves 10 and 11 it waits west of that pillar from tick 50 until the minotaur and the serpent are dead, and prefers the venator bow on those two while both live. These costs are chosen by feel. Switching gear costs nothing, as long as it is at most 4 switches a tick (prayers not counted).</li>
+<li>Finishing enemies (waves 5 to 11, with and without human mode): attacking something else while your last target is hurt but alive costs 1.2s in the search, except with Dinh's or when the attack hits that target too. Every extra damaged enemy costs 0.03s a tick. So it finishes what it started, unless leaving it is clearly faster.</li>
+<li>Human mode (waves 5 to 11): after the shadow you go to 7,10, west of the northwest pillar, and stay there until your first venator bow hit on the mage frem. That frem dies first, then the range frem with the blade. After that, things that are hard to do cost time in the search, so it only does them when they save more: running over an enemy to stack 0.6s, standing under one 0.9s, attacking while you run in 0.2s, walking 0.15s a tick. Every enemy attack on you costs 0.09s, also when you pray it right, so it only walks out to more enemies when that gains something. Leaving an enemy with 60 HP or less alive costs 0.24s a tick, and 1.8s more for every attack that skips it, except Dinh's. Every living enemy costs a little too, so it works them down one by one. In waves 10 and 11 it waits west of that pillar from tick 50 until the minotaur and the serpent are dead, and prefers the venator bow on those two while both live. These costs are chosen by feel. Switching gear costs nothing, as long as it is at most 4 switches a tick (prayers not counted).</li>
 <li>Weapons (waves 5 to 11): the plan counts with average hits, so it liked to add up crossbow and twisted bow shots until they fit the HP exactly. Real hits never do. So a crossbow shot costs 0.4s in the search, and any weapon other than the scythe, or the obligator or venator bow on several enemies, costs 1.2s when one of those was at hand. Finishing something low is free: when the hit kills at least half the time, or 4 in 10 for the crossbow (up to about 15 HP), because that is ready again after 2 ticks. When it still picks something else, the text under that hit says why: the chance to kill, how much longer the obvious weapon needs to get there, or that there is no clear reason.</li>
-<li>Easiest usual run: of the runs that end closest to the usual time, the one with the fewest hard moves, counted like in human mode.</li>
+<li>Easiest usual run: of the runs that end closest to the usual time, the one with the fewest hard moves and attacks to flick, counted like in human mode.</li>
 <li>Copy solve puts the replay you are looking at on your clipboard as text, with the tick you are on. Anyone can open it here with Paste solve.</li>
 <li>Default start: you begin on 8,11, run behind the northwest pillar and kill the mage frem with the venator bow, then the range frem with the blade, before anything else.</li>
 <li>Waves 1 to 4: a jaguar warrior joins at 40 seconds if anything is still alive, in wave 4 with another serpent (OSRS Wiki). That is not in the simulation, so the times of longer runs are the time to kill the serpent, the javs and the frems only.</li>
@@ -1381,12 +1382,12 @@ function makeLate(G, D) {
 
   // --- a moment in the wave ----------------------------------------------------------------------------------------
   // I: numbers, H: hitpoints. Slots: 0 archer, 1 seer, then the others in the order they walk.
-  const P = 0, READY = 1, STAR = 2, MUST = 3, SKY = 4, POS = 12, DUE = 20, SHOT = 28, OVER = 36, LAST = 44, TICK = 52, ORDER = 53, JOINED = 54, STEP = 55, ENERGY = 56, CHARGE = 57, SURGE = 58, LEFT = 59, CAST = 60, /* GONE: the tick that the body of a dead one is gone. Until then it still blocks the others (user) */ GONE = 61, LEN = 69;       // CHARGE, SURGE: still to use, LEFT: kills that Death Charge still pays for
+  const P = 0, READY = 1, STAR = 2, MUST = 3, SKY = 4, POS = 12, DUE = 20, SHOT = 28, OVER = 36, LAST = 44, TICK = 52, ORDER = 53, JOINED = 54, STEP = 55, ENERGY = 56, CHARGE = 57, SURGE = 58, LEFT = 59, CAST = 60, /* GONE: the tick that the body of a dead one is gone. Until then it still blocks the others (user) */ GONE = 61, AIM = 69, LEN = 70;       // CHARGE, SURGE: still to use, LEFT: kills that Death Charge still pays for
   let kinds = [], count = 0, wave = 5, HURT = .5, FORCE = false, HUMAN = false, gates = [0, 1, 2];          // kinds: type of every slot; HURT: ticks that a point of damage is worth
-  const fresh = () => ({ I: new Int16Array(LEN), H: new Float32Array(MOST), V: new Float32Array(MOST), lost: 0, risk: 0, took: 0, walked: 0, val: 0, last: 0, up: null, act: null, me: null, kept: false, shots: 0 });
+  const fresh = () => ({ I: new Int16Array(LEN), H: new Float32Array(MOST), V: new Float32Array(MOST), lost: 0, risk: 0, took: 0, walked: 0, flick: 0, val: 0, last: 0, up: null, act: null, me: null, kept: false, shots: 0 });
   // positions are used again instead of made anew: that is most of the speed. Of older ticks only the moves are kept (me: { up, act }), else 16 workers run out of memory
   const pool = [];
-  const clone = s => { const z = pool.pop() || fresh(); z.I.set(s.I); z.H.set(s.H); z.V.set(s.V); z.lost = s.lost; z.risk = s.risk; z.took = s.took; z.walked = s.walked; z.last = s.last; z.val = 0; z.up = z.act = z.me = null; return z };
+  const clone = s => { const z = pool.pop() || fresh(); z.I.set(s.I); z.H.set(s.H); z.V.set(s.V); z.lost = s.lost; z.risk = s.risk; z.took = s.took; z.walked = s.walked; z.flick = s.flick; z.last = s.last; z.val = 0; z.up = z.act = z.me = null; return z };
   // the tile you run over: the game looks for the way west, east, south, north and then diagonally, so you go straight first and diagonally last
   const LOOK = [-1, 1, N, -N, N - 1, N + 1, -N - 1, -N + 1], via = (p, q) => p + LOOK.find(d => NEXT[p].includes(p + d) && NEXT[p + d].includes(q));
   const inside = (q, b, n) => { const x = X(q) - X(b), y = Y(b) - Y(q); return x >= 0 && x < n && y >= 0 && y < n };
@@ -1421,11 +1422,11 @@ function makeLate(G, D) {
   function foes(s, p, m, held, log) {
     const I = s.I, t = I[TICK]; I[P] = p; I[STEP] = 0;
     for (const q of [m, held >= 0 ? p : -1]) if (q >= 0) for (let i = 2; i < count; i++) if (s.H[i] > 0 || t < I[GONE + i]) { const n = TYPE[kinds[i]].size, b = I[POS + i]; if (inside(q, b, n)) I[OVER + i] |= bit(q, b, n) }
-    STYLE[0] = STYLE[1] = STYLE[2] = 0; let o1 = 0, o2 = 0, moved = 0;
+    s.flick = 0; STYLE[0] = STYLE[1] = STYLE[2] = 0; let o1 = 0, o2 = 0, moved = 0;
     for (let i = 0; i < count; i++) {
       if (s.H[i] <= 0) continue; const k = kinds[i], z = TYPE[k], b = I[POS + i];
       if (i < 2) {
-        const q = tend(s, i, p); I[POS + i] = q; if (t >= I[DUE + i] && t >= 2) { I[DUE + i] += 6; if (q == b && besideN(p, q, 1)) { STYLE[z.style] += z.max; if (log) log.push([i, z.style ? "ranged" : "magic"]) } } continue;
+        const q = tend(s, i, p); I[POS + i] = q; if (t >= I[DUE + i] && t >= 2) { I[DUE + i] += 6; if (q == b && besideN(p, q, 1)) { s.flick++; STYLE[z.style] += z.max; if (log) log.push([i, z.style ? "ranged" : "magic"]) } } continue;
       }
       if (t < I[LAST + i] && k != MANT) continue;           // just came in: stands still for a tick
       // The minotaur heals before it walks: when it is ready and you are not next to it (a corner counts as next to it, and then it stays ready), the first one
@@ -1440,17 +1441,17 @@ function makeLate(G, D) {
       if (t < 2) continue;
       if (k == MANT) {                                      // charges for 10 ticks after it first sees you, then 3 orbs in 3 ticks, again every 10 ticks. Two of them: 5 ticks apart
         if (!I[SHOT + i]) { if (see && t >= I[DUE + i]) { I[SHOT + i] = 1; I[DUE + i] = t + 10 } }
-        else if (t <= I[LAST + i]) { const n = 3 - (I[LAST + i] - t); if (n == 3) STYLE[2] += z.max; else if (n == 2) o2 += 1; if (log) log.push([i, "orb" + n]) }
+        else if (t <= I[LAST + i]) { const n = 3 - (I[LAST + i] - t); s.flick++; if (n == 3) STYLE[2] += z.max; else if (n == 2) o2 += 1; if (log) log.push([i, "orb" + n]) }
         else if (t >= I[DUE + i] && see) {
           let clear = true; for (let o = 2; o < count; o++) if (o != i && kinds[o] == MANT && I[SHOT + o] > 1 && s.H[o] > 0) { const g = ((t - I[LAST + o] + 2) % 10 + 10) % 10; if (g < 5 && t - I[LAST + o] < 12) clear = false; if (g > 5) clear = false }
-          if (clear) { I[SHOT + i] = 2; I[LAST + i] = t + 2; I[DUE + i] = t + 10; o1 += 1; if (log) log.push([i, "orb1"]) }
+          if (clear) { I[SHOT + i] = 2; I[LAST + i] = t + 2; I[DUE + i] = t + 10; o1 += 1; s.flick++; if (log) log.push([i, "orb1"]) }
         }
         continue;
       }
       if (see && t >= I[DUE + i]) {
         I[DUE + i] = t + z.speed; I[SHOT + i]++;
         if (k == JAV && I[SHOT + i] % 5 == 0) { let c = SKY; while (I[c] && c < SKY + 6) c += 2; I[c] = t + 6; I[c + 1] = -1; if (log) log.push([i, "sky"]) }        // lands 6 ticks later where you are at the end of the next tick
-        else { STYLE[z.style] += z.max; if (log) log.push([i, ["magic", "ranged", "melee"][z.style]]) }
+        else { s.flick++; STYLE[z.style] += z.max; if (log) log.push([i, ["magic", "ranged", "melee"][z.style]]) }
       }
     }
     let bad = 0, top = -1;                                            // what gets through with the best prayer. Until you know the orb order: the worst of both
@@ -1513,7 +1514,7 @@ function makeLate(G, D) {
   // --- finding a plan --------------------------------------------------------------------------------------------------
   // Guess of the ticks still needed. Enemies that stand close together go faster (obligator and venator bow hit several), so getting them there counts
   let AHEAD = 45; const OPEN = 16;
-  const RATE = [30, 30, 5.2, 7.4, 7.3, 8.3, 7.7, 7.7], TUNE = { base: .9, pack: [1, .72, .6], near: .012, group: 0, mino: 1, heal: 0, tight: .06, touch: .06, line: 0, lost: 40, lone: 1, over: 1, known: 1, bolt: .6, odd: 2, kill: .5, quick: .4, miss: 1, duck: 1, margin: 4, fill: 1, walk: 1, sure: 1 };          // fill, walk, sure: keep options that walk closer, count the walk to melee reach, count the chance that the last hit does not kill
+  const RATE = [30, 30, 5.2, 7.4, 7.3, 8.3, 7.7, 7.7], TUNE = { base: .9, pack: [1, .72, .6], near: .012, group: 0, mino: 1, heal: 0, tight: .06, touch: .06, line: 0, lost: 40, lone: 1, over: 1, known: 1, bolt: .6, odd: 2, kill: .5, quick: .4, leave: 2, open: .05, miss: 1, duck: 1, margin: 4, fill: 1, walk: 1, sure: 1 };          // fill, walk, sure: keep options that walk closer, count the walk to melee reach, count the chance that the last hit does not kill
   let slow = false;                                         // nothing died for a long time: then the minotaur keeps undoing your damage, so it has to go first
   // Will the minotaur heal someone soon? Yes when someone in its reach is (or may be) below 75% by then and you can't be next to it in time. Without this a plan
   // only notices the heal on the tick itself, when it is too late. Also before it comes in: then with the middle gate
@@ -1532,6 +1533,8 @@ function makeLate(G, D) {
   function odd1(z, kind, q, i, w) {
     if (i < 2 || (!TUNE.odd && !TUNE.bolt) || plain(kind, w) || 1 - fails(w, i, z.H[i]) >= (kind == "xbow" ? TUNE.quick : TUNE.kill)) return 0; return (kind == "xbow" ? TUNE.bolt : 0) + (TUNE.odd && handy(z, q) ? TUNE.odd : 0);
   }
+  // Full kills (user): people finish what they started. An attack that leaves your last target alone while it is hurt but alive costs ticks (leave), Dinh's not
+  const hurt1 = (z, i) => i > 1 && z.H[i] > 0 && z.H[i] < .97 * TYPE[kinds[i]].hp, left1 = (z, kind, w) => { const v = HUMAN ? EASE.leave : TUNE.leave, l = z.I[AIM] - 1; return v && kind != "dinh" && l > 1 && hurt1(z, l) && !w.some(x => x[1].some(h => h[1] == l)) ? v : 0 };
   let FIRST = null;                                         // only plans whose next attack passes this: to see what another weapon would have done
   // How well one obligator thrust (3 tiles in a line, +20% for 2 tiles of an enemy, +40% for 3) can hit two enemies of n and m tiles wide, the second dx, dy further:
   // 1 = both as hard as possible (in one straight line for two big ones), .5 = 20% short, 0 = 40% short (only a corner shared)
@@ -1555,9 +1558,9 @@ function makeLate(G, D) {
   const duck = (s, i) => { if (!TUNE.duck || TYPE[kinds[i]].size < 3) return false; const a = mid(s.I[POS + i], 3); for (let o = 2; o < count; o++) if (o != i && s.H[o] > 0 && TYPE[kinds[o]].size == 3) { const d = far(a, mid(s.I[POS + o], 3)); if (d > 1 && d < 9) return true } return false };
   const alive = s => { for (let i = 0; i < count; i++) if (s.H[i] > 0) return true; return false };
   const LATEST = 66;                                        // a wave that ends on this wave tick (39.6s) or sooner gets no reinforcements
-  const hash = s => { const I = s.I; let h = 2166136261 ^ I[ENERGY] * 64 + I[CHARGE] * 8 + I[SURGE] * 4 + I[LEFT]; for (let i = 0; i < JOINED; i++) if (i != TICK) h = Math.imul(h ^ I[i], 16777619); for (let i = 0; i < count; i++) h = Math.imul(h ^ (s.H[i] / 6 | 0) + 7 * i + (i > 1 && I[GONE + i] > I[TICK] ? 512 * (I[GONE + i] - I[TICK]) : 0), 16777619); return h >>> 0 };
+  const hash = s => { const I = s.I; let h = 2166136261 ^ I[ENERGY] * 64 + I[CHARGE] * 8 + I[SURGE] * 4 + I[LEFT]; for (let i = 0; i < JOINED; i++) if (i != TICK) h = Math.imul(h ^ I[i], 16777619); if (HUMAN ? EASE.leave : TUNE.leave) h = Math.imul(h ^ I[AIM], 16777619); for (let i = 0; i < count; i++) h = Math.imul(h ^ (s.H[i] / 6 | 0) + 7 * i + (i > 1 && I[GONE + i] > I[TICK] ? 512 * (I[GONE + i] - I[TICK]) : 0), 16777619); return h >>> 0 };
   // Human mode: what is hard to do in the real game costs ticks in the search, so it only happens when it saves more than that. Set by feel, not measured
-  const EASE = { step: .25, drag: .4, cross: 1, under: 1.5, low: 60, left: .4, skip: 3, duck: .4, pass: .2, crowd: .04, out: .6, gun: 2 }, HOME = T(7, 10);
+  const EASE = { step: .25, drag: .4, cross: 1, under: 1.5, low: 60, left: .4, skip: 3, duck: .4, pass: .2, crowd: .04, out: .6, gun: 2, leave: 2, open: .05, flick: .15 }, HOME = T(7, 10);
   // Gear switches are free (user): 8 items fit in the 2 ticks between attacks at 4 a tick. step: a tick of walking. drag: attack click while out of reach. cross: run over an enemy to stack. under: stand under one.
   // left: every tick that an enemy with at most low HP stays alive. skip: an attack that leaves it alone (not for Dinh's: that hits everyone around you)
   // waves 10 and 11 (user): most people wait west of the north west pillar and venator bow the minotaur and the serpent there. out: a tick anywhere else from WEST on until both are
@@ -1565,7 +1568,7 @@ function makeLate(G, D) {
   const WEST = 50, west = p => X(p) <= 7 && Y(p) >= 6 && Y(p) <= 13;
   // duck, pass: the same as under and cross, but to stack the minotaur on another enemy. That is a fixed trick (user), so it hardly counts as hard
   function fuss(z, a, hit) {
-    let v = 0; const I = z.I, k = count - 1 - (EXTRA[wave].length - 1), known = TUNE.known && I[JOINED] && kinds[k] == MINO && z.H[k] > 0 && a.held != k; if (a.kind) { if (a.drag) v += EASE.drag } else if (a.walk) v += EASE.step;
+    let v = EASE.flick * z.flick; const I = z.I, k = count - 1 - (EXTRA[wave].length - 1), known = TUNE.known && I[JOINED] && kinds[k] == MINO && z.H[k] > 0 && a.held != k; if (a.kind) { if (a.drag) v += EASE.drag } else if (a.walk) v += EASE.step;
     if (EASE.crowd) for (let i = 2; i < count; i++) if (z.H[i] > 0) v += EASE.crowd;
     if (wave > 9 && EASE.out && I[TICK] > WEST) { let n = 0; for (let i = count - EXTRA[wave].length; i < count; i++) if (z.H[i] > 0) n++; if (!I[JOINED] || n) { if (!west(I[P])) v += EASE.out; if (n > 1 && a.kind && a.i >= count - EXTRA[wave].length && a.kind != "ven") v += EASE.gun } }
     if (a.held >= 0) v += known ? EASE.duck : EASE.under; else if (a.m >= 0) for (let i = 2; i < count; i++) if (z.H[i] > 0 && inside(a.m, I[POS + i], TYPE[kinds[i]].size)) { v += known ? EASE.pass : EASE.cross; break }
@@ -1581,7 +1584,8 @@ function makeLate(G, D) {
     let layer = [s0], best = null, bestV = 1e9, final = layer; s0.up = s0.act = s0.me = null; const start = s0.I[TICK]; s0.lost = s0.risk = 0; s0.V.fill(0); if (fly) fly(s0); s0.shots = s0.shots || 0;
     for (let u = start; u < limit && layer.length; u++) { if (final != layer) for (const z of final) if (z != s0) pool.push(z); final = layer;
       const seen = new Map(), out = []; let from = null;
-      const keep = z => { if (HUMAN) { const s = from; z.act.walk = z.act.p != s.I[P]; z.lost += fuss(z, z.act, i => z.H[i] < s.H[i]) }
+      const loose = HUMAN ? EASE.open : TUNE.open;
+      const keep = z => { if (loose) { let n = -1; for (let i = 2; i < count; i++) if (hurt1(z, i)) n++; if (n > 0) z.lost += loose * n } if (HUMAN) { const s = from; z.act.walk = z.act.p != s.I[P]; z.lost += fuss(z, z.act, i => z.H[i] < s.H[i]) }
         z.I[TICK] = u + 1; if (!alive(z) && (z.I[JOINED] || z.last <= LATEST)) { const v = z.last + 1 + HURT * z.took + z.lost; if (v < bestV) { bestV = v; if (best) pool.push(best); best = z; z.val = v } else pool.push(z); return }
         join(z); z.val = u + HURT * z.took + z.lost + z.walked * .02 + guess(z) - (z.I[ENERGY] / 50 | 0) * SPEC; if (z.val >= bestV) { pool.push(z); return } const h = hash(z), o = seen.get(h); if (o == undefined) { seen.set(h, out.length); out.push(z) } else if (z.val < out[o].val) { pool.push(out[o]); out[o] = z } else pool.push(z);
       };
@@ -1591,7 +1595,7 @@ function makeLate(G, D) {
           for (let i = 0; i < count; i++) { if (z.H[i] <= 0 || (how && how[1] != i)) continue; const b = z.I[POS + i], n = TYPE[kinds[i]].size;
             for (const kind of how ? [how[0]] : LIST) { if ((WITH.obl === false && (kind == "thrust" || kind == "smash")) || !reach(kind, q, b, n) || !allowed(z, kind, i, s.shots) || (kind == "smash" && z.H[i] > 45) || (i == 1 && kind == "xbow") || (isSpec(kind) && (z.I[ENERGY] < 50 || !WITH[kind] || (kind == "claw" && z.H[i] < 40)))) continue; if (z.I[STAR] && !RANGED[kind]) continue;
               const w = hits(z, kind, q, i); if (TUNE.lone && kind == "thrust" && w[0][1].length < 2) continue;      // on one enemy the scythe always does more, and it is as fast
-              if (FIRST && s.shots == FIRST.n && !FIRST.ok(kind, i, w)) continue; const y = clone(z), n0 = living(y); average(y, w); if (TUNE.miss && n0 > 1) for (let o = 0; o < count; o++) if (z.H[o] > 0 && y.H[o] <= 0) y.lost += TUNE.miss * fails(w, o, z.H[o]); if (TUNE.sure && n0 == 1 && !living(y)) y.lost += TUNE.sure * fails(w, i, z.H[i]) * (SPEED[kind] + 1) - TUNE.over * early(w, i, z.H[i]); y.lost += odd1(z, kind, q, i, w); if (isSpec(kind)) y.I[ENERGY] -= 50; if (y.I[LEFT]) paid(y, n0 - living(y)); y.I[READY] = u + SPEED[kind]; y.I[STAR] = kind == "xbow" ? 1 : 0; y.I[MUST] = 0; y.shots = s.shots + 1; y.up = s.me; y.act = { t: u, p: q, m: how ? how[2] : -1, kind, i, drag: !!how, held: -1 }; keep(y) } }
+              if (FIRST && s.shots == FIRST.n && !FIRST.ok(kind, i, w)) continue; const y = clone(z), n0 = living(y); average(y, w); if (TUNE.miss && n0 > 1) for (let o = 0; o < count; o++) if (z.H[o] > 0 && y.H[o] <= 0) y.lost += TUNE.miss * fails(w, o, z.H[o]); if (TUNE.sure && n0 == 1 && !living(y)) y.lost += TUNE.sure * fails(w, i, z.H[i]) * (SPEED[kind] + 1) - TUNE.over * early(w, i, z.H[i]); y.lost += odd1(z, kind, q, i, w) + left1(z, kind, w); y.I[AIM] = i + 1; if (isSpec(kind)) y.I[ENERGY] -= 50; if (y.I[LEFT]) paid(y, n0 - living(y)); y.I[READY] = u + SPEED[kind]; y.I[STAR] = kind == "xbow" ? 1 : 0; y.I[MUST] = 0; y.shots = s.shots + 1; y.up = s.me; y.act = { t: u, p: q, m: how ? how[2] : -1, kind, i, drag: !!how, held: -1 }; keep(y) } }
         };
         const move = (q, m, held) => { const z = clone(s); z.shots = s.shots; z.I[TICK] = u; foes(z, q, m, held); if (held < 0 && under(z, q) != -1) { pool.push(z); return null } return z };
         if (must < 0) {
@@ -1638,7 +1642,7 @@ function makeLate(G, D) {
         const z = clone(s); z.shots = s.shots; z.I[TICK] = u; const hurt = HURT; if (slow) HURT *= .3; const wide = slow ? 3 : EXTRA[wave][0] == MINO && u > JOIN - 6 && u < JOIN + 4 ? 2 : 1; let e = plan(z, width * wide, u + AHEAD, 10, true, fly); if (!e) e = plan(z, width * 4, u + AHEAD, 40, true, null); HURT = hurt; if (!e) return { end: 999, took: s.took, odd, ticks, gone, order, kinds: kinds.slice(), why: { t: u, p: s.I[P], must: s.I[MUST], ready: s.I[READY], hp: [...s.H.subarray(0, count)] } }; todo = steps(e); began = u }
       if (v.why && todo[0].kind && todo[0].i > 1) { const y = reason(s, u, todo[0], width, air); if (y) todo[0].why = y }
       const a = todo.shift(), f = [], n0 = s.shots, stood = s.I[P]; s.I[TICK] = u; const was = s.I.slice(POS, POS + count); foes(s, a.p, a.m, a.held, f); for (let i = 0; i < count; i++) if (was[i] != s.I[POS + i]) step[i] = u; s.I[MUST] = a.held + 1; const spl = [];
-      if (a.kind) { const w = hits(s, a.kind, a.p, a.i); let q = rnd() / 4294967296, k = 0; while (k < w.length - 1 && (q -= w[k][0]) >= 0) k++; a.hits = w[k][1].map(h => h[1]); for (const [lag, i, tb] of w[k][1]) air.push([u + lag, i, DMG[tb][kinds[i]][rnd() >>> 32 - BITS], 0, AVG[tb][kinds[i]], u]); s.I[READY] = u + SPEED[a.kind]; s.I[STAR] = a.kind == "xbow" ? 1 : 0; s.shots = n0 + 1; last = a.i }
+      if (a.kind) { const w = hits(s, a.kind, a.p, a.i); let q = rnd() / 4294967296, k = 0; while (k < w.length - 1 && (q -= w[k][0]) >= 0) k++; a.hits = w[k][1].map(h => h[1]); for (const [lag, i, tb] of w[k][1]) air.push([u + lag, i, DMG[tb][kinds[i]][rnd() >>> 32 - BITS], 0, AVG[tb][kinds[i]], u]); s.I[READY] = u + SPEED[a.kind]; s.I[STAR] = a.kind == "xbow" ? 1 : 0; s.shots = n0 + 1; last = a.i; s.I[AIM] = a.i + 1 }
       else { if (s.I[STAR] && u >= s.I[READY]) s.I[STAR] = 0; if (a.tool) tool(s) } if (isSpec(a.kind)) s.I[ENERGY] -= 50;
       if (u >= thrall && last >= 0) { thrall = u + 4; if (s.H[last] > 0) { let k = air.findIndex(z => z[5] >= u - 1); if (k < 0) k = air.length; air.splice(k, 0, [u, last, rnd() & 3, 1, 0, u - 2]) } }
       { a.walk = a.p != stood; odd += fuss(s, a, i => a.hits.includes(i)) }
@@ -1941,7 +1945,7 @@ function open(runs){const had=ALL.findIndex(r=>r.name==runs[0].name&&r.solve&&JS
 
 // --- saved solves: kept in this browser, and in a file if you save one
 // VERSION: raise it when a change in the solver gives other results, then older saves are marked as old
-const VERSION=12+"."+(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),LATEVER="6."+VERSION;const verOf=(w,a)=>isLate(w)?LATEVER+(a&&a.human?".h4":""):VERSION;      // 2: measured heal rule for the minotaur, reinforcements at 40.2
+const VERSION=12+"."+(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),LATEVER="7."+VERSION;const verOf=(w,a)=>isLate(w)?LATEVER+(a&&a.human?".h5":""):VERSION;      // 2: measured heal rule for the minotaur, reinforcements at 40.2
 
 const modeText=a=>(a.with.obl===false?", no obligator":"")+(a.human?", human mode":a.force?", default start":""),keyText=a=>gearText(a)+(a.safe?", avoid damage":"")+modeText(a),armText=(a,w)=>gearText(a)+(a.safe||w==1?"":", damage not avoided")+modeText(a);      // keyText: as it was when avoiding damage was a choice, so older saves are still found
 const gearText=a=>(most(a)?a.energy+"%"+(a.charge?" + Death Charge":"")+(a.surge?" + surge pot":"")+(a.with.claw&&a.with.dinh?"":a.with.claw?", claws":", Dinh's"):"no spec");
