@@ -68,8 +68,8 @@ button:focus-visible,select:focus-visible,.c:focus-visible{outline:3px solid #ff
 <li>Wave 4: the manticore has 250 HP and 250 Defence, no melee defence bonus and 25 against ranged (Wiki DPS calculator data). It charges for 10 ticks from when it first sees you, then throws 3 orbs on 3 ticks in a row, every 10 ticks: mage and ranged in either order, then melee. That it walks like a jav, and that the wave ends 3 ticks after it dies, is assumed. The first orb shows 5 ticks after it first sees you and the second a tick later (measured by an open source remake in 33 charges from recordings of the live game), so you always know the order before it throws.</li>
 <li>Avoid damage looks for an order where the serpent never hits on the same tick as a jav or a manticore orb, because you can't pray against both. Only a hit on tick 2 may do that: then the enemy already saw you when it spawned, so you can't avoid it. It counts one such hit as bad as 6 ticks (3.6s), and treats both first orbs of the manticore as bad because you don't know the order when you run in. Assumed: your prayer counts on the tick they attack. The frems' hits are not counted, and the sky javelin is something you walk away from. Standing under an enemy for a tick (red X) delays its attack by a tick, which is used on the way in when it helps.</li>
 <li><b>Waves 5 to 11</b> work differently: every tick is played for every enemy, and after each of your attacks it makes a new plan for the damage that really came out. So there is no fixed order, but an example run and the average of 80 runs. It is a good plan, not proof that nothing is faster.</li>
-<li>Reinforcements come 40 seconds into the wave, at the gate nearest to you (north if you are in the north half), each on another tile: a jaguar and a serpent in waves 5 and 6, a minotaur in 7 to 9, a minotaur and a serpent in 10 and 11. They can't attack for their first 3 ticks. If everything is dead before that, they don't come.</li>
-<li>The minotaur heals everyone under 75% HP to full when their middle tile is within 7 tiles of its own middle tile and in its line of sight, but only while you are not next to it (diagonally next to it counts as next to it). This is from a Jagex developer (Mod Arcane) and the OSRS Wiki, and the LoS tool uses the same. The heal is one of its attacks. Assumed: that makes it at most once every 5 ticks, the first one 3 ticks after it spawns. The solver treats a heal as something that may never happen, but unlucky hits can still cause one.</li>
+<li>Reinforcements come at 40.2 on the wave timer, at the gate nearest to you (north if you are in the north half), each on another tile: a jaguar and a serpent in waves 5 and 6, a minotaur in 7 to 9, a minotaur and a serpent in 10 and 11. They can't attack for their first 3 ticks. If everything is dead before that, they don't come.</li>
+<li>The minotaur heals one enemy under 75% HP to full when its middle tile is within 7 tiles of the minotaur's middle tile and in its line of sight, but only while you are not next to it (diagonally counts as next to it). It checks this before it walks. After it attacks you it can't heal for 5 ticks, after a heal it does nothing for 10 ticks, and it does nothing in its first 3 ticks. This was measured in 193 recorded runs (scimgg on GitHub) and fits what a Jagex developer (Mod Arcane) and the OSRS Wiki say; the 10 ticks were seen once. The solver treats a heal as something that may never happen, but unlucky hits can still cause one. Its own 5 HP per 20 ticks is not simulated.</li>
 <li>Purple tiles in the replay: you ran over (or stood on) that tile of an enemy, so others can walk into it until that enemy moves. If you run 2 tiles that are not in one line, you go straight first and then diagonally, so the tile you run over is the straight one.</li>
 <li>The dots on the manticore are its orbs: grey "?" when you can't know the order yet, see-through when that orb still has to load, full when it is loaded. They load 5, 4 and 3 ticks before the throw. In wave 4 the order works for both, so the usual run shows mage first and the fastest run ranged first.</li>
 <li>Two manticores throw 5 ticks apart and in the same orb order. The solver only knows that order once the first orb shows.</li>
@@ -1014,6 +1014,7 @@ function makeSolver(D, WALL, small) {
     weave: ([i]) => { const z = { i, ...weave(W, W.list[i]) }; CAND.clear(); MADE.clear(); CFG.length = 0; KEY.fill(0); CNUM.clear(); return z }, add: l => { REC = null; for (const z of l) { const P = W.places.get(PK(z.s, z.j, z.k)); for (const o of z.opens) opening(P, o) } return l.length },
     deep: ([i, wide]) => drop(W.list[i], deep(W, W.list[i], wide)),
     value: ([w, n, s0]) => mean(W, read(W, w), n, s0),
+    tidy: ([w, n, s0]) => mean(W, tidyUp(W, w), n, s0),              // after taking out needless walking: that can change which one is best
     check: ([w, n]) => check(W, w, n),
     finish: ([w, n]) => finish(W, w, n),
   };
@@ -1033,7 +1034,7 @@ function makeLate(G, D) {
     { name: "serpent", size: 1, hp: 125, range: 10, speed: 5, max: 28, style: 0, end: 2 }, { name: "jav", size: 3, hp: 220, range: 15, speed: 5, max: 48, style: 1, end: 3 },
     { name: "mant", size: 3, hp: 250, range: 15, speed: 10, max: 31, style: 3, end: 3 }, { name: "shock", size: 3, hp: 125, range: 15, speed: 5, max: 56, style: 0, end: 3 },
     { name: "jaguar", size: 2, hp: 125, range: 1, speed: 5, max: 141, style: 2, end: 3 }, { name: "mino", size: 3, hp: 225, range: 1, speed: 5, max: 74, style: 2, end: 3 }];
-  const EXTRA = { 5: [JAGUAR, SERPENT], 6: [JAGUAR, SERPENT], 7: [MINO], 8: [MINO], 9: [MINO], 10: [MINO, SERPENT], 11: [MINO, SERPENT] }, JOIN = 64;   // tick 64 = 40 seconds into the wave
+  const EXTRA = { 5: [JAGUAR, SERPENT], 6: [JAGUAR, SERPENT], 7: [MINO], 8: [MINO], 9: [MINO], 10: [MINO, SERPENT], 11: [MINO, SERPENT] }, JOIN = 65;   // 40.2 on the wave timer (user): done at 39.6 still skips them
   const HITS = .7, BITS = 14, ROLLS = 1 << BITS;            // HITS: guess of how often an attack you don't pray against goes through; it then does half its maximum on average
   const DMG = {}, AVG = {}; for (const k in D) { AVG[k] = D[k].map(d => d.reduce((s, p, x) => s + p * x, 0)); DMG[k] = D[k].map(d => { const t = new Uint8Array(ROLLS); let c = 0, i = 0; d.forEach((p, x) => { c += p; const to = x == d.length - 1 ? ROLLS : Math.round(c * ROLLS); while (i < to) t[i++] = x }); return t }) }
   let seed = 1; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return (t ^ t >>> 14) >>> 0 };
@@ -1071,9 +1072,9 @@ function makeLate(G, D) {
     const a = T(x, y), h = T(x, Y(b)), v = T(X(b), y);
     if (a != b && free(a) && (n > 1 || (free(h) && free(v)))) return a; if (h != b && !inside(p, h, n) && free(h)) return h; return v != b && !inside(p, v, n) && free(v) ? v : b;
   }
-  const inSight = (s, a, o) => { const c = mid(s.I[POS + o], TYPE[kinds[o]].size); return far(a, c) <= 7 && (a == c || sees(a, c, 7)) }, heals = (s, a, o) => s.H[o] > 0 && kinds[o] != MINO && s.H[o] < .75 * TYPE[kinds[o]].hp && inSight(s, a, o);
+  const inSight = (s, a, o) => { const c = mid(s.I[POS + o], TYPE[kinds[o]].size); return far(a, c) <= 7 && (a == c || sees(a, c, 7)) }, heals = (s, a, o) => s.H[o] > 0 && kinds[o] != MINO && s.H[o] < Math.floor(.75 * TYPE[kinds[o]].hp) && inSight(s, a, o);
   // chance that this one is alive and below 75%. V: how far off its hitpoints may be with lucky and unlucky hits, or minus the chance that it survived a hit that should kill it
-  const healable = (s, o) => { const f = .75 * TYPE[kinds[o]].hp, h = s.H[o], v = s.V[o]; if (kinds[o] == MINO) return 0; if (h <= 0 || (h == 1 && v < 0)) return v < 0 ? Math.min(1, -v) : 0; return h < f ? 1 : v > 0 ? Math.max(0, Math.min(1, (v + 3 - h + f) / 2 / v)) : h - 3 < f ? .5 : 0 };
+  const healable = (s, o) => { const f = Math.floor(.75 * TYPE[kinds[o]].hp), h = s.H[o], v = s.V[o]; if (kinds[o] == MINO) return 0; if (h <= 0 || (h == 1 && v < 0)) return v < 0 ? Math.min(1, -v) : 0; return h < f ? 1 : v > 0 ? Math.max(0, Math.min(1, (v + 3 - h + f) / 2 / v)) : h - 3 < f ? .5 : 0 };
   const off = (s, i, h, d) => { s.V[i] = d >= h - .5 ? -h / (2 * d) : Math.max(0, s.V[i]) + .5 * d };
   const STYLE = new Float64Array(3);
   // everything the enemies do in a tick, after you moved to p over tile m (or -1). held: you are under this slot and click it next, so it holds still
@@ -1087,6 +1088,13 @@ function makeLate(G, D) {
         const q = tend(s, i, p); I[POS + i] = q; if (t >= I[DUE + i] && t >= 2) { I[DUE + i] += 6; if (q == b && besideN(p, q, 1)) { STYLE[z.style] += z.max; if (log) log.push([i, z.style ? "ranged" : "magic"]) } } continue;
       }
       if (t < I[LAST + i] && k != MANT) continue;           // just came in: stands still for a tick
+      // The minotaur heals before it walks: when it is ready and you are not next to it (a corner counts as next to it, and then it stays ready), the first one
+      // it can. That takes it 10 ticks, a hit 5. Measured in 193 recorded runs (scimgg/scimgg pull 20, section 6.5)
+      if (k == MINO && t >= I[DUE + i] && far(mid(b, 3), p) > 2) { const a = mid(b, 3);
+        // a heal must never happen: as good as forbidden in a plan, and the chance of one counts too
+        if (!log) for (let o = 0; o < count; o++) { const c = s.risk >> o & 1 ? 0 : healable(s, o); if (c > 0 && inSight(s, a, o)) { s.lost += TUNE.lost * c; if (c < 1) s.risk |= 1 << o } }
+        for (let o = 0; o < count; o++) if (heals(s, a, o)) { s.V[o] = 0; s.H[o] = TYPE[kinds[o]].hp; I[DUE + i] = t + 10; if (log) log.push([i, "heal", o]); break }
+      }
       let see = i != held && spots(p, b, k);
       if ((!see && i != held) || t == 0) { const q = walk(s, i, p); if (q != b) { I[POS + i] = q; I[OVER + i] = 0; moved++; see = spots(p, q, k) } }
       if (t < 2) continue;
@@ -1104,12 +1112,6 @@ function makeLate(G, D) {
         if (k == JAV && I[SHOT + i] % 5 == 0) { let c = SKY; while (I[c] && c < SKY + 6) c += 2; I[c] = t + 6; I[c + 1] = -1; if (log) log.push([i, "sky"]) }        // lands 6 ticks later where you are at the end of the next tick
         else { STYLE[z.style] += z.max; if (log) log.push([i, ["magic", "ranged", "melee"][z.style]]) }
       }
-      // the minotaur heals instead of hitting while you are not next to it (a corner counts as next to it): everyone below 75%, with their middle within 7 tiles
-      // and in sight of its own middle. It is one of its attacks, so it takes its 5 ticks
-      if (k == MINO && !see && t >= I[DUE + i] && far(mid(I[POS + i], 3), p) > 2) { const a = mid(I[POS + i], 3); let n = 0;
-        // a heal must never happen: as good as forbidden in a plan, and the chance of one counts too
-        if (!log) for (let o = 0; o < count; o++) { const c = s.risk >> o & 1 ? 0 : healable(s, o); if (c > 0 && inSight(s, a, o)) { s.lost += TUNE.lost * c; if (c < 1) s.risk |= 1 << o } }
-        for (let o = 0; o < count; o++) if (heals(s, a, o)) { s.V[o] = 0; s.H[o] = TYPE[kinds[o]].hp; n++; if (log) log.push([i, "heal", o]) } if (n) I[DUE + i] = t + z.speed }
     }
     let bad = 0, top = -1;                                            // what gets through with the best prayer. Until you know the orb order: the worst of both
     const left = (a, b) => { const x = STYLE[0] + a, y = STYLE[1] + b, z = STYLE[2]; return x + y + z - Math.max(x, y, z) };
@@ -1122,7 +1124,7 @@ function makeLate(G, D) {
     s.took += bad; I[STEP] = moved; return bad;
   }
   function join(s) {                                        // the reinforcements, at the gate nearest to you
-    const I = s.I; if (I[JOINED] || I[TICK] != JOIN + 1) return; I[JOINED] = 1;      // they appear on tick 64, so you can click them from tick 65
+    const I = s.I; if (I[JOINED] || I[TICK] != JOIN + 1) return; I[JOINED] = 1;      // they appear on tick 65, so you can click them from tick 66
     const y = Y(I[P]) <= 17 ? 3 : 31; EXTRA[wave].forEach((k, n) => { const i = count - EXTRA[wave].length + n; s.H[i] = TYPE[k].hp; I[POS + i] = T(15 + gates[n], y); I[DUE + i] = JOIN + 3; I[LAST + i] = JOIN + 1; I[SHOT + i] = 0; I[OVER + i] = 0 });
   }
 
@@ -1169,7 +1171,7 @@ function makeLate(G, D) {
   // only notices the heal on the tick itself, when it is too late. Also before it comes in: then with the middle gate
   function threat(s) {
     const I = s.I, t = I[TICK], p = I[P], m = count - EXTRA[wave].length; if (kinds[m] != MINO || (I[JOINED] ? s.H[m] <= 0 : t < JOIN - 24)) return 0;
-    let a = I[JOINED] ? mid(I[POS + m], 3) : T(17, Y(p) <= 17 ? 2 : 30); const at = I[JOINED] ? Math.max(t, I[DUE + m]) : JOIN + 3, n = at - t + 1, w = Math.min(n, I[JOINED] ? 9 : 2), r = way(a)[p], d = r < 99 ? r : far(a, p); if (d - 2 <= 2 * n + w - (I[JOINED] ? 0 : TUNE.margin)) return 0;      // (one less before it comes in: it may take a gate further away)
+    let a = I[JOINED] ? mid(I[POS + m], 3) : T(17, Y(p) <= 17 ? 2 : 30); const at = I[JOINED] ? Math.max(t, I[DUE + m]) : JOIN + 3, n = at - t + 1, w = Math.min(n - 1, I[JOINED] ? 9 : 2), r = way(a)[p], d = r < 99 ? r : far(a, p); if (d - 2 <= 2 * n + w - (I[JOINED] ? 0 : TUNE.margin)) return 0;      // (one less before it comes in: it may take a gate further away)
     for (let i = 0; i < w && far(a, p) > 2; i++) { const b = T(X(a) + sign(X(p) - X(a)), Y(a) + sign(Y(p) - Y(a))); if (BAD[b]) break; a = b }
     let v = 0; for (let o = 0; o < m; o++) { const c = healable(s, o); if (c <= 0 || (c < 1 && s.risk >> o & 1) || !inSight(s, a, o)) continue; v += TUNE.lost * .9 * c } return v;
   }
@@ -1379,7 +1381,7 @@ function toolStep(z){const n=Math.round(z.tick),spec={claw:"claw spec",dinh:"Din
 const r2=n=>n>1?"+15% energy for each of your next 2 kills":"+15% energy when you kill the next one";
 const pct=v=>(100*v).toFixed(v>.995&&v<1?2:1)+"%";
 function order(){const o=$("order");o.replaceChildren();if(!run.solve)return;if(run.solve.late)return orderLate(o);const r=run.solve,el=(n,x,p)=>{const e=document.createElement(n);e.textContent=mm(x);p.append(e);return e},full=r.full;
-  el("h2","Best order found: "+r.average.toFixed(1)+"s on average",o);el("p",kitText(r)+"1 in 100 runs is under "+r.spread[0].toFixed(1)+"s, 1 in 10 under "+r.spread[1].toFixed(1)+"s, half under "+r.spread[2].toFixed(1)+"s."+(r.before40==null?"":" "+pct(r.before40)+" of runs end by 39.6s, before the jaguar warrior"+(beast?" and another serpent join.":" joins."))+(stacked(r.places)?" This one stacks "+stacked(r.places)+"."+(r.flat?" Without stacking: "+r.flat.toFixed(1)+"s at best.":""):r.stack?" With stacking: "+r.stack.toFixed(1)+"s at best.":"")+prayText(r)+(r.odd&&r.odd.busy>.02?" In "+pct(r.odd.busy)+" of runs Death Charge or the potion falls on a tick where you also click to walk: that can cost you a tick.":""),o);
+  el("h2",(r.second?"Second best order: ":"Best order found: ")+r.average.toFixed(1)+"s on average",o);el("p",kitText(r)+"1 in 100 runs is under "+r.spread[0].toFixed(1)+"s, 1 in 10 under "+r.spread[1].toFixed(1)+"s, half under "+r.spread[2].toFixed(1)+"s."+(r.before40==null?"":" "+pct(r.before40)+" of runs end by 39.6s, before the jaguar warrior"+(beast?" and another serpent join.":" joins."))+(stacked(r.places)?" This one stacks "+stacked(r.places)+"."+(r.flat?" Without stacking: "+r.flat.toFixed(1)+"s at best.":""):r.stack?" With stacking: "+r.stack.toFixed(1)+"s at best.":"")+prayText(r)+(r.odd&&r.odd.busy>.02?" In "+pct(r.odd.busy)+" of runs Death Charge or the potion falls on a tick where you also click to walk: that can cost you a tick.":""),o);
   const l=el("ol","",o),add=(w,x,y,z)=>{const li=el("li","",l);el("span",w,li);const d=el("div",x,li);if(y)el("small",y,d);if(z)el("small",z,d)};
   add("Tick 0","Shadow the melee frem","from your starting tile ("+r.start+")");
   for(const z of r.steps){if(z.tool){add(...toolStep(z));continue}const gone=IDS.filter((k,i)=>(full&BITS[i])&&!(z.al&BITS[i])).map(k=>SAY[k]),n=Math.round(z.tick),hits=z.kind=="thrust"||z.kind=="scythe"||z.kind=="dinh"?[...new Set(z.hits[0])].sort().map(i=>SAY[IDS[i]]).join(" + "):SAY[IDS[z.thr]],m=z.key.match(/javB?\d.*javB?\d/)?null:z.key.match(/javB?(\d)$/);
@@ -1440,14 +1442,22 @@ const TUNES=[{base:1.3,pack:[1,.72,.63],near:.025,group:6},{base:.9,pack:[1,.88,
 const lateSetup=(wave,at,arm)=>({wave,you:at.you,foes:CAST[wave].filter(k=>at[k]).map(k=>[KIND[k],...at[k]]),hurt:arm.safe?1.5:.12,energy:arm.energy,charge:arm.charge,surge:arm.surge,with:arm.with,force:arm.force});
 async function workLate(c,wave,at,arm,go){const v=lateSetup(wave,at,arm),ok=()=>{if(busy!=c)throw Error("stopped")};
     go("Looking for a plan with average hits...",.02);const wide=[[600,10],[1200,12]],jobs=wide.flatMap(w=>TUNES.map(t=>["plan",[v,...w,t]]));let got=(await c.all(jobs,x=>go("Looking for a plan with average hits...",.02+.33*x))).filter(Boolean).sort((a,b)=>a.val-b.val);ok();
-    const seen=new Set(),top=[];for(const g of got){const k=g.acts.filter(a=>a.kind).slice(0,3).map(a=>a.t+a.kind+a.i+"@"+a.p).join();if(!seen.has(k)&&top.length<5){seen.add(k);top.push(g)}}if(!top.length)top.push({acts:null});
+    const seen=new Set(),top=[];for(const g of got){const k=g.acts.filter(a=>a.kind).slice(0,3).map(a=>a.t+a.kind+a.i+"@"+a.p).join();if(!seen.has(k)&&top.length<5){seen.add(k);top.push(g)}}// the second best plan has to use another weapon or target in its first three attacks
+    const sig=g=>(g.acts||[]).filter(a=>a.kind).slice(0,3).map(a=>a.kind+a.i).join();for(const g of got){if(top.filter(x=>sig(x)!=sig(top[0])).length>=2)break;if(!top.includes(g)&&top.every(x=>sig(x)!=sig(g)))top.push(g)}if(!top.length)top.push({acts:null});
     const WIDE=150,test=async(l,from,n,w,a,b)=>{const js=l.flatMap(g=>Array.from({length:n},(_,i)=>["runs",[v,from+i,1,w,g.acts,TUNES[0]]])),r=(await c.all(js,x=>go("Playing it with real hits...",a+(b-a)*x))).flat();ok();return l.map((g,i)=>r.slice(i*n,i*n+n))};
-    const score=r=>r.reduce((s,x)=>s+x[0]+v.hurt*x[1],0)/r.length,first=await test(top,0,12,60,.35,.5);let best=top.map((g,i)=>[score(first[i]),g,first[i]]).sort((a,b)=>a[0]-b[0])[0];
-    const more=await test([best[1]],100,80,WIDE,.5,.96),all=more[0],fine=all.filter(r=>r[0]<900);if(!fine.length)throw Error("none");
-    const ends=fine.map(r=>r[0]).sort((a,b)=>a-b),pc=q=>+(ends[Math.floor(q*ends.length)]*.6).toFixed(1),half=ends[ends.length>>1],calm=fine.filter(r=>!r[3]),usual=(calm.length?calm:fine).slice().sort((a,b)=>Math.abs(a[0]-half)-Math.abs(b[0]-half)||a[1]-b[1])[0],fast=(calm.length?calm:fine).slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1])[0];
-    go("Playing it with real hits...",.97);const [u,f]=await c.all([usual,fast].map(r=>["show",[v,r[2],WIDE,best[1].acts,TUNES[0]]]));ok();const avg=ends.reduce((a,b)=>a+b)/ends.length*.6,took=fine.map(r=>r[1]);
-    const info={late:true,wave,average:avg,spread:[pc(.01),pc(.1),pc(.5),pc(.9)],tries:all.length,stuck:all.length-fine.length,healed:fine.filter(r=>r[3]>10).length,mino:wave>6,took:took.reduce((a,b)=>a+b)/took.length,clean:took.filter(x=>x<.01).length/took.length,before40:ends.filter(e=>e<=66).length/ends.length,start:at.you+"",spawn:at,energy:arm.energy,charge:arm.charge,surge:arm.surge,safe:!!arm.safe,force:!!arm.force,specs:most(arm),steps:[]};
-    return[[u,"usual run",`A usual run: ${(u.end*.6).toFixed(1)}s. The average of ${all.length} runs is ${avg.toFixed(1)}s.`],[f,"fastest run",`${(f.end*.6).toFixed(1)}s, the fastest of ${all.length} runs. The average is ${avg.toFixed(1)}s.`]].map(([r,n,about])=>({name:title(wave,at)+": "+n,time:r.end*.6,ticks:film(r,wave,at),order:r.order,solve:info,about}))}
+    const score=r=>r.reduce((s,x)=>s+x[0]+v.hurt*x[1],0)/r.length,first=await test(top,0,12,60,.35,.5);rank=top.map((g,i)=>[score(first[i]),g]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+    // the best two that start differently play the same 40 runs, the winner plays 40 more
+    const duel=[rank[0],rank.find(g=>sig(g)!=sig(rank[0]))].filter(Boolean),half1=await test(duel,100,40,WIDE,.5,.8);let pair=duel.map((g,i)=>[score(half1[i]),g,half1[i]]).sort((a,b)=>a[0]-b[0]);if(pair[1]&&!pair[1][2].some(r=>r[0]<900))pair.pop();
+    const best=pair[0],all=best[2].concat((await test([best[1]],140,40,WIDE,.8,.96))[0]);
+    const tell2=all=>{const fine=all.filter(r=>r[0]<900);if(!fine.length)throw Error("none");
+      const ends=fine.map(r=>r[0]).sort((a,b)=>a-b),pc=q=>+(ends[Math.floor(q*ends.length)]*.6).toFixed(1),half=ends[ends.length>>1],calm=fine.filter(r=>!r[3]),from=calm.length?calm:fine,took=fine.map(r=>r[1]);
+      return{usual:from.slice().sort((a,b)=>Math.abs(a[0]-half)-Math.abs(b[0]-half)||a[1]-b[1])[0],fast:from.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1])[0],
+        info:{late:true,wave,average:ends.reduce((a,b)=>a+b)/ends.length*.6,spread:[pc(.01),pc(.1),pc(.5),pc(.9)],tries:all.length,stuck:all.length-fine.length,healed:fine.filter(r=>r[3]>10).length,mino:wave>6,took:took.reduce((a,b)=>a+b)/took.length,clean:took.filter(x=>x<.01).length/took.length,before40:ends.filter(e=>e<=66).length/ends.length,start:at.you+"",spawn:at,energy:arm.energy,charge:arm.charge,surge:arm.surge,safe:!!arm.safe,force:!!arm.force,specs:most(arm),steps:[]}}};
+    const A=tell2(all),B=pair[1]&&tell2(pair[1][2]);go("Playing it with real hits...",.97);const [u,f,o]=await c.all([[A.usual,best],[A.fast,best],...(B?[[B.usual,pair[1]]]:[])].map(([r,g])=>["show",[v,r[2],WIDE,g[1].acts,TUNES[0]]]));ok();
+    const avg=A.info.average,made=(r,n,about,solve)=>({name:title(wave,at)+": "+n,time:r.end*.6,ticks:film(r,wave,at),order:r.order,solve,about}),list=[made(u,"usual run",`A usual run: ${(u.end*.6).toFixed(1)}s. The average of ${all.length} runs is ${avg.toFixed(1)}s.`,A.info),made(f,"fastest run",`${(f.end*.6).toFixed(1)}s, the fastest of ${all.length} runs. The average is ${avg.toFixed(1)}s.`,A.info)];
+    // compared over the same 40 runs, so luck with the hits counts less
+    if(B){const same=tell2(best[2]).info,d=B.info.average-same.average,h=B.info.took-same.took;list.push(made(o,"second best plan",`Another way to start. Over the same 40 runs it was ${Math.abs(d)<.05?"as fast as":Math.abs(d).toFixed(1)+"s "+(d>0?"slower":"faster")+" than"} the best plan on average${Math.abs(h)>=.5?` and lost ${Math.abs(h).toFixed(1)} HP ${h>0?"more":"less"}`:""}. This is a usual run of it: ${(o.end*.6).toFixed(1)}s.`,{...B.info,second:true}))}
+    return list}
 // a run of late.js in the form that the playback draws
 function film(r,wave,at){const n={},ids=r.kinds.map(k=>{const b=LATER[k];n[b]=(n[b]||0)+1;return b+(n[b]>1?n[b]:"")}),xy=p=>[p%34,p/34|0],you=at.you,land=2+Math.floor(Math.max(Math.abs(17-you[0]),Math.abs(16-you[1]))/3),how={ven:"bounce",thrust:"chain",scythe:"arc",dinh:"area"},gun={ven:"Venator bow",thrust:"Obligator",smash:"Obligator",scythe:"Scythe",blade:"Blade of Saeldor",tbow:"Twisted bow",xbow:"Ascension crossbow",claw:"Dragon claws",dinh:"Dinh's bulwark"},pace={ven:4,thrust:5,smash:3,scythe:5,blade:4,tbow:5,xbow:2,claw:4,dinh:5};
   const start={berserker:[17,16],archer:[16,17],seer:[17,17]};ids.forEach((k,i)=>{if(i>1&&at[k])start[k]=at[k]});let was=start.berserker;
@@ -1456,10 +1466,10 @@ function film(r,wave,at){const n={},ids=r.kinds.map(k=>{const b=LATER[k];n[b]=(n
     const under=a&&a.held>=0,k=under?ids[a.held]:null,skyhit=s.foes.some(f=>f[1]=="skyhit");
     out.push({t:s.t,you:y,pos,hp,energy:s.energy,over:a&&a.m>=0?xy(a.m):null,drag:!!(a&&a.drag),red:k,tool:a&&a.tool||undefined,kind:a&&a.kind||undefined,act:s.t==0?{weapon:"Tumeken's shadow",hits:["berserker"],how:"line",speed:5}:a&&a.kind?{weapon:gun[a.kind],hits:s.hits.map(i=>ids[i]),how:how[a.kind]||"line",speed:pace[a.kind]}:null,
       foes:s.foes.filter(f=>f[0]>=0).map(f=>[ids[f[0]],f[1]]),pray:s.pray,splats:[...(s.t==land?[["berserker",48,"Tumeken's shadow"]]:[]),...s.splats.map(([i,d,th])=>[ids[i],d,th?"thrall":""])],sky:s.sky.map(([l,p])=>[...xy(p),l]),
-      note:under?"You are under the "+SAY[k]+": click attack on it now, so it holds still":skyhit?"The sky javelin hits you here":s.t==64&&s.hp.some((h,i)=>h>0&&!(out[out.length-1].hp[ids[i]]>0))?"Reinforcements":""})}
+      note:under?"You are under the "+SAY[k]+": click attack on it now, so it holds still":skyhit?"The sky javelin hits you here":s.t==65&&s.hp.some((h,i)=>h>0&&!(out[out.length-1].hp[ids[i]]>0))?"Reinforcements":""})}
   return out}
 function orderLate(o){const r=run.solve,el=(n,x,p)=>{const e=document.createElement(n);e.textContent=x;p.append(e);return e};
-  el("h2",r.average.toFixed(1)+"s on average",o);el("p",(r.energy||r.charge||r.surge?"With "+[r.energy+"% spec energy",r.charge&&"Death Charge",r.surge&&"a surge potion"].filter(Boolean).join(", ")+". ":"")+"1 in 10 runs is under "+r.spread[1].toFixed(1)+"s, half under "+r.spread[2].toFixed(1)+"s, 9 in 10 under "+r.spread[3].toFixed(1)+"s. "+(r.took<.05?"You never get hit through your prayer.":"You lose "+(r.took<1?"less than 1 HP":"about "+r.took.toFixed(0)+" HP")+" per run to hits you can't pray against; "+pct(r.clean)+" of runs have none.")+(r.before40>0?" "+pct(r.before40)+" of runs end before the reinforcements come.":"")+(r.mino&&r.healed!=null?r.healed?" After unlucky hits the minotaur still heals someone in "+r.healed+" of "+r.tries+" runs.":" The minotaur never heals anyone.":"")+(r.stuck?" In "+r.stuck+" of "+r.tries+" runs it found no way to finish.":""),o);
+  el("h2",(r.second?"Second best plan: ":"")+r.average.toFixed(1)+"s on average",o);el("p",(r.energy||r.charge||r.surge?"With "+[r.energy+"% spec energy",r.charge&&"Death Charge",r.surge&&"a surge potion"].filter(Boolean).join(", ")+". ":"")+"1 in 10 runs is under "+r.spread[1].toFixed(1)+"s, half under "+r.spread[2].toFixed(1)+"s, 9 in 10 under "+r.spread[3].toFixed(1)+"s. "+(r.took<.05?"You never get hit through your prayer.":"You lose "+(r.took<1?"less than 1 HP":"about "+r.took.toFixed(0)+" HP")+" per run to hits you can't pray against; "+pct(r.clean)+" of runs have none.")+(r.before40>0?" "+pct(r.before40)+" of runs end before the reinforcements come.":"")+(r.mino&&r.healed!=null?r.healed?" After unlucky hits the minotaur still heals someone in "+r.healed+" of "+r.tries+" runs.":" The minotaur never heals anyone.":"")+(r.stuck?" In "+r.stuck+" of "+r.tries+" runs it found no way to finish.":""),o);
   el("p","From wave 5 on the best next attack depends on your hits, so it makes a new plan after every attack. These are the attacks of this run:",o);
   const l=el("ol","",o);for(const s of run.ticks){if(!s.act&&!s.tool)continue;const li=el("li","",l);el("span","Tick "+s.t,li);const d=el("div",s.tool?s.tool=="surge"?"Drink a dose of surge potion":"Cast Death Charge":s.act.how=="area"?"Dinh's spec: click the "+SAY[s.act.hits[0]]:s.act.weapon=="Dragon claws"?"Claw spec the "+SAY[s.act.hits[0]]:s.kind=="smash"?"Smash (obligator): "+SAY[s.act.hits[0]]:s.act.weapon+": "+[...new Set(s.act.hits)].map(k=>SAY[k]||"melee frem").join(" + "),li);el("small","from tile "+s.you+(s.drag?", click attack while still out of range: you run in and hit on the same tick":""),d)}}
 // one whole solve; `go` shows how far it is
@@ -1477,11 +1487,14 @@ async function attempt(c,wave,at,arm,go){if(isLate(wave))return workLate(c,wave,
     for(const z of pool.filter(z=>isStack(spot[z[1]])).slice(0,2))if(!top.includes(z))top.push(z);   // always work out the two best stacks too
     let every=(await c.all(top.map(z=>["deep",[z[1]]]),v=>go("Trying attack orders for the best places...",.42+(three?.2:.43)*v))).flat().sort((a,b)=>a.v-b.v);
     if(three){const best=[...new Set(every.map(w=>top.find(z=>spot[z[1]][0]==w.s&&spot[z[1]][1]==w.j&&spot[z[1]][3]==w.k)[1]))].slice(0,4);every=every.concat((await c.all(best.map(i=>["deep",[i,true]]),v=>go("Trying far more orders for the best four...",.62+.23*v))).flat()).sort((a,b)=>a.v-b.v)}
-    const d=every.slice(0,8),st=every.find(w=>isStack([w.s,w.j,0,w.k]));
-    const v=await c.all(d.map(w=>["value",[w,60000,9e5]]),x=>go("Checking the best orders again...",.86+.05*x)),k=await c.all(d.map(w=>["check",[w,200]]));
+    // the second best plan has to use another weapon or target in its first three attacks, not just another tile or tick
+    const sig=w=>[...(w.open||"").split(" > "),w.first,w.second].filter(Boolean).map(x=>x.replace(/@\d+/g,"").replace(/^(ven \w+).*/,"$1")).slice(0,3).join(" > ");
+    const d=every.slice(0,8);for(const w of every)if(d.length<12&&!d.includes(w)&&sig(w)!=sig(d[0]))d.push(w);const st=every.find(w=>isStack([w.s,w.j,0,w.k]));
+    const v=await c.all(d.map(w=>["tidy",[w,60000,9e5]]),x=>go("Checking the best orders again...",.86+.05*x)),k=await c.all(d.map(w=>["check",[w,200]]));
     const ok=d.map((w,i)=>[v[i],w,k[i]]).filter(z=>z[2].moved<.02&&z[2].late<.01&&z[2].sky<.25).map(z=>[z[0]+z[2].sky*1.2+z[2].busy*1.5,z[1],z[2]]).sort((a,b)=>a[0]-b[0]);if(!ok.length)throw Error("none");
-    go("Playing it a lot of times...",.93);const r=await c.hands[0]("finish",[ok[0][1],100000]);if(busy!=c)throw Error("stopped");
-    return entries(title(wave,at),r,{average:r.average,spread:r.spread,steps:r.steps,places:r.places,start:at.you+"",energy:arm.energy,charge:arm.charge,surge:arm.surge,safe:!!arm.safe,pray:r.pray,apart:r.apart,held:r.held,specs:most(arm),beast:MA,before40:r.before40,full:12+(at.serpent?2:0)+(at.jav?1:0)+(at.jav2?16:0),spawn:at,rule:ok[0][1],odd:ok[0][2],stack:st&&!arm.safe?st.v:null,flat:(z=>z?z.v:null)(two&&!arm.safe?every.find(w=>!isStack([w.s,w.j,0,w.k])):null)})}
+    go("Playing it a lot of times...",.93);const two2=ok.find(z=>sig(z[1])!=sig(ok[0][1])),[r,r2]=await Promise.all([ok[0],two2].map((z,i)=>z&&c.hands[i%c.hands.length]("finish",[z[1],100000])));if(busy!=c)throw Error("stopped");
+    const info=(r,z,more)=>({average:r.average,spread:r.spread,steps:r.steps,places:r.places,start:at.you+"",energy:arm.energy,charge:arm.charge,surge:arm.surge,safe:!!arm.safe,pray:r.pray,apart:r.apart,held:r.held,specs:most(arm),beast:MA,before40:r.before40,full:12+(at.serpent?2:0)+(at.jav?1:0)+(at.jav2?16:0),spawn:at,rule:z[1],odd:z[2],...more}),list=entries(title(wave,at),r,info(r,ok[0],{stack:st&&!arm.safe?st.v:null,flat:(z=>z?z.v:null)(two&&!arm.safe?every.find(w=>!isStack([w.s,w.j,0,w.k])):null)}));
+    if(r2)list.push({name:title(wave,at)+": second best plan",time:r2.usual.time,ticks:r2.usual.ticks,solve:info(r2,two2,{second:true}),about:`Another way to start: ${r2.average.toFixed(1)}s on average, the best plan ${r.average.toFixed(1)}s. This is its most common run: ${r2.usual.time.toFixed(1)}s.`});return list}
 const title=(w,at)=>isLate(w)?"Wave "+w+": "+CAST[w].filter(k=>at[k]).map(k=>SAY[k]+" "+at[k]).join(", "):"Wave "+w+": serpent "+at.serpent+(at.jav2?", javs "+at.jav+" and "+at.jav2:at.jav?(w==4?", manticore ":", jav ")+at.jav:"");
 const lineup=()=>setup&&isLate(setup.wave)?{you:spawn.you,...Object.fromEntries(CAST[setup.wave].map(k=>[k,spawn[k]]))}:({you:spawn.you,serpent:spawn.serpent,jav:spawn.jav||spawn.jav2,jav2:spawn.jav&&spawn.jav2});
 const lock=v=>{for(const g of GEAR)g.disabled=v;$("bar").hidden=!v};
@@ -1490,11 +1503,12 @@ async function solve(){const wave=setup.wave,at=lineup(),arm=kit(),key=keyOf(wav
   const go=(x,v)=>{if(busy==c){tell(x);$("bar").value=v}};
   try{const runs=await work(c,wave,at,arm,go);if(busy!=c)return;c.end();busy=null;await keep(key,wave,at,arm,runs,performance.now()-t0);open(runs)}
   catch(x){if(busy!=c)return;c.end();busy=null;lock(false);if(x.message=="none")await keep(key,wave,at,arm,null,performance.now()-t0);draw();tell(x.message=="none"?SORRY:"Something went wrong: "+x.message,"warn")}}
-function open(runs){const had=ALL.findIndex(r=>r.name==runs[0].name&&r.solve&&JSON.stringify(r.solve)==JSON.stringify(runs[0].solve));if(had<0)ALL.push(...runs);closeSetup();load(had<0?ALL.length-2:had);picks()}
+function open(runs){const had=ALL.findIndex(r=>r.name==runs[0].name&&r.solve&&JSON.stringify(r.solve)==JSON.stringify(runs[0].solve));if(had<0)ALL.push(...runs);closeSetup();load(had<0?ALL.length-runs.length:had);picks()}
 
 // --- saved solves: kept in this browser, and in a file if you save one
 // VERSION: raise it when a change in the solver gives other results, then older saves are marked as old
-const VERSION=10+"."+(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),LATEVER="1."+VERSION;const verOf=w=>isLate(w)?LATEVER:VERSION;
+const VERSION=10+"."+(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),LATEVER="2."+VERSION;const verOf=w=>isLate(w)?LATEVER:VERSION;      // 2: measured heal rule for the minotaur, reinforcements at 40.2
+
 const armText=a=>gearText(a)+(a.safe?", avoid damage":"")+(a.force?", default start":"");
 const gearText=a=>(most(a)?a.energy+"%"+(a.charge?" + Death Charge":"")+(a.surge?" + surge pot":"")+(a.with.claw&&a.with.dinh?"":a.with.claw?", claws":", Dinh's"):"no spec");
 const keyOf=(w,at,a)=>isLate(w)?["wave "+w,"you "+at.you,...["serpent","jav","mant","shock"].filter(k=>at[k]||at[k+"2"]).map(k=>k+" "+[at[k],at[k+"2"]].filter(Boolean).map(p=>p.map(v=>(""+v).padStart(2,"0"))+"").sort().join(" ")),armText(a)].join(" | "):["wave "+w,"you "+at.you,"serpent "+at.serpent,...[at.jav,at.jav2].filter(Boolean).map(p=>p.map(v=>(""+v).padStart(2,"0"))+"").sort(),armText(a)].join(" | ");   // two javs the other way round is the same spawn
@@ -1503,7 +1517,7 @@ const ask=q=>new Promise((a,b)=>{q.onsuccess=()=>a(q.result);q.onerror=()=>b(q.e
 async function unlock(){try{const q=indexedDB.open("colosseum-solves",1);q.onupgradeneeded=()=>{q.result.createObjectStore("list",{keyPath:"key"});q.result.createObjectStore("runs")};db=await ask(q);for(const m of await ask(db.transaction("list").objectStore("list").getAll()))saved.set(m.key,m);lasting=true;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(x){db=null;lasting=false}
   if(setup)draw()}
 async function put(m,runs){saved.set(m.key,m);if(db)try{const x=db.transaction(["list","runs"],"readwrite");x.objectStore("list").put(m);x.objectStore("runs").put(runs,m.key);await new Promise((a,b)=>{x.oncomplete=a;x.onerror=x.onabort=()=>b(x.error)});RUNS.delete(m.key);return}catch(x){lasting=false}RUNS.set(m.key,runs)}
-const pack=runs=>runs&&{solve:runs[0].solve,runs:runs.map(({solve,...r})=>r)},unpack=p=>p&&p.runs.map(r=>({...r,solve:p.solve}));
+const pack=runs=>runs&&{solve:runs[0].solve,runs:runs.map(({solve,...r})=>solve==runs[0].solve?r:{...r,solve})},unpack=p=>p&&p.runs.map(r=>({...r,solve:r.solve||p.solve}));
 const keep=(key,wave,at,arm,runs,ms)=>put({key,ver:verOf(wave),wave,at,arm,average:runs?runs[0].solve.average:null,usual:runs?runs[0].time:null,skip:runs?runs[0].solve.before40:null,ms:Math.round(ms),when:new Date().toISOString().slice(0,10)},pack(runs));
 async function forget(keys){for(const k of keys){saved.delete(k);RUNS.delete(k)}if(db)try{const x=db.transaction(["list","runs"],"readwrite");for(const k of keys){x.objectStore("list").delete(k);x.objectStore("runs").delete(k)}await new Promise((a,b)=>{x.oncomplete=a;x.onerror=x.onabort=()=>b(x.error)})}catch(x){lasting=false}if(setup)draw()}
 const twice=(b,text,f)=>{b.textContent=text;b.onclick=()=>{if(b.dataset.sure){b.dataset.sure="";f();return}b.dataset.sure=1;b.textContent="Sure? "+text;setTimeout(()=>{if(b.dataset.sure){b.dataset.sure="";b.textContent=text}},4000)}};   // removing can't be undone: click twice
