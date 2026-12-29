@@ -1585,7 +1585,7 @@ function makeLate(G, D) {
   function handy(z, q) {                                    // is a scythe 2 tiles away or less, or two enemies together for the venator bow
     for (let o = 2; o < count; o++) if (z.H[o] > 0) { const n = SZ[o], e = edge(z.I[POS + o], n, q); if (far(q, e) <= TUNE.arm) return true; if (reach("ven", q, z.I[POS + o], n)) for (let k = 2; k < count; k++) if (k != o && z.H[k] > 0 && far(mid(z.I[POS + o], n), mid(z.I[POS + k], SZ[k])) <= 2) return true } return false }
   function odd1(z, kind, q, i, w) {
-    if (i < 2 || (!TUNE.odd && !TUNE.bolt) || plain(kind, w) || 1 - fails(w, i, z.H[i]) >= (kind == "xbow" ? TUNE.quick : TUNE.kill)) return 0; return (kind == "xbow" ? TUNE.bolt : 0) + (TUNE.odd && handy(z, q) ? TUNE.odd : 0);
+    if (i < 2 || (!TUNE.odd && !TUNE.bolt) || plain(kind, w) || 1 - fails(w, i, z.H[i]) >= (kind == "xbow" ? TUNE.quick : HUMAN ? EASE.kill : TUNE.kill)) return 0; return (kind == "xbow" ? TUNE.bolt : 0) + (TUNE.odd && handy(z, q) ? TUNE.odd : 0);
   }
   // Full kills (user): people finish what they started. An attack that leaves your last target alone while it is hurt but alive costs ticks (leave), Dinh's not
   const hurt1 = (z, i) => i > 1 && z.H[i] > 0 && z.H[i] < .97 * HP[i], left1 = (z, kind, w) => { const v = HUMAN ? EASE.leave : TUNE.leave, l = z.I[AIM] - 1; return v && kind != "dinh" && l > 1 && hurt1(z, l) && !w.some(x => x[1].some(h => h[1] == l)) ? v : 0 };
@@ -1615,7 +1615,7 @@ function makeLate(G, D) {
   const LATEST = 66;                                        // a wave that ends on this wave tick (39.6s) or sooner gets no reinforcements
   const hash = s => { const I = s.I; let h = 2166136261 ^ I[ENERGY] * 64 + I[CHARGE] * 8 + I[SURGE] * 4 + I[LEFT]; for (let i = 0; i < JOINED; i++) if (i != TICK) h = Math.imul(h ^ I[i], 16777619); if (HUMAN ? EASE.leave : TUNE.leave) h = Math.imul(h ^ I[AIM], 16777619); if (HUMAN) h = Math.imul(h ^ (I[WAS] ? 4 : 0), 16777619); for (let i = 0; i < count; i++) h = Math.imul(h ^ (s.H[i] / 6 | 0) + 7 * i + (i > 1 && I[GONE + i] > I[TICK] ? 512 * (I[GONE + i] - I[TICK]) : 0), 16777619); return h | 0 };
   // Human mode: what is hard to do in the real game costs ticks in the search, so it only happens when it saves more than that. Set by feel, not measured
-  const EASE = { step: .6, start: .4, turn: .4, drag: .4, cross: 1, under: 1.5, low: 60, left: .4, skip: 3, duck: .4, pass: .2, crowd: .04, out: .6, gun: 2, leave: 2, open: .05, flick: .15, gate: .4, flush: .2, again: 2, idle: .2, loop: 1.2, item: .5 }, HOME = T(7, 10);
+  const EASE = { step: .6, start: .4, turn: .4, drag: .4, cross: 1, under: 1.5, low: 60, left: .4, skip: 3, duck: .4, pass: .2, crowd: .04, out: .6, gun: 2, leave: 2, open: .05, flick: .15, gate: .4, flush: .2, again: 2, idle: .2, loop: 1.2, item: .5, kill: .7 }, HOME = T(7, 10);
   // Gear switches are free (user): 8 items fit in the 2 ticks between attacks at 4 a tick. start: you stood still and click to walk. turn: another way than on the last tick, so one more click. step: a tick of walking on, no click. drag: attack click while out of reach. cross: run over an enemy to stack. under: stand under one.
   // left: every tick that an enemy with at most low HP stays alive. skip: an attack that leaves it alone (not for Dinh's: that hits everyone around you)
   // waves 10 and 11 (user): most people wait west of the north west pillar and venator bow the minotaur and the serpent there. out: a tick anywhere else from WEST on until both are
@@ -2126,7 +2126,7 @@ function open(runs){for(const r of runs)hide(r,"set",runs);const had=ALL.findInd
 
 // --- saved solves: kept in this browser, and in a file if you save one
 // VERSION: raise it when a change in the solver gives other results, then older saves are marked as old
-const TABLED=(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),VERSION="14."+TABLED;const verOf=(w,a)=>!isLate(w)?VERSION:a&&a.human?"12.13."+TABLED+".h11":"13."+TABLED;      // 2: measured heal rule for the minotaur, reinforcements at 40.2
+const TABLED=(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),VERSION="14."+TABLED;const verOf=(w,a)=>!isLate(w)?VERSION:a&&a.human?"12.13."+TABLED+".h12":"13."+TABLED;      // 2: measured heal rule for the minotaur, reinforcements at 40.2
 
 const modeText=a=>(a.with.obl===false?", no obligator":"")+(a.human?", human mode":a.force?", default start":""),keyText=a=>gearText(a)+(a.safe?", avoid damage":"")+modeText(a),armText=(a,w)=>gearText(a)+(a.safe||w==1?"":", damage not avoided")+modeText(a);      // keyText: as it was when avoiding damage was a choice, so older saves are still found
 const gearText=a=>(most(a)?a.energy+"%"+(a.charge?" + Death Charge":"")+(a.surge?" + surge pot":"")+(a.with.claw&&a.with.dinh?"":a.with.claw?", claws":", Dinh's"):"no spec");
