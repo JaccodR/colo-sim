@@ -1332,8 +1332,8 @@ class Game{
     let pt="pack";this.tabs=[];for(const k of R.clicks)if(k.tab&&k.tab!=pt){this.tabs.push([k.c-6,k.tab]);pt=k.tab}}
   talk(){const T=this.run.ticks,out=[];T.forEach((s,i)=>{const c=i*30;for(const m of this.tool.say(s,i))out.push([Math.max(0,c),m])});this.lines=out}
   camera(c){const R=this.R,W=this.gl.width,H=this.gl.height,x=this.mix(R.fx,c),z=this.mix(R.fz,c);this.stage.camera(x,FLOOR-50,z,this.pitch,this.yaw,this.pitch*3+600,this.zoom*H/334)}
-  // human mode: its items lie there the whole wave. Normal mode uses many, so each one only around its click
-  drops(tick){const o=new Map();this.tool.items(this.run).forEach((q,n)=>{if(q&&(this.run.solve.human||Math.abs(n-tick)<=6))o.set(q+"",q)});return[...o.values()]}
+  // the three items lie there the whole wave. Normal mode runs from before 29 Dec 2026 use many, so there each one only around its click
+  drops(tick){const o=new Map(),l=this.tool.items(this.run);l.forEach((q,n)=>{if(q&&(l.fixed||Math.abs(n-tick)<=6))o.set(q+"",q)});return[...o.values()]}
   mix(A,c){const i=Math.max(0,Math.min(this.R.n-2,c|0)),f=Math.min(1,c-i);return A[i]+(A[i+1]-A[i])*f}
   where(a,c){const i=Math.max(0,Math.min(this.R.n-2,c|0));if(Math.abs(a.X[i+1]-a.X[i])>40||Math.abs(a.Z[i+1]-a.Z[i])>40)return[a.X[i],a.Z[i]];return[this.mix(a.X,c),this.mix(a.Z,c)]}
   draw(c){                                                                    // c: steps of 20 ms since the start of the replay
@@ -1621,13 +1621,13 @@ function makeLate(G, D) {
   // gate (waves 5, 6, 10 and 11: user, 28 Dec 2026): two reinforcements come in together and you do not know who stands where, so do not run at them. Every tick within 8 tiles of a gate costs this much per tile closer (twice in waves 10 and 11), until either one is dead (29 Dec 2026: it used to be both, and then it left a perfect stack next to the north gate because the minotaur still lived)
   // duck, pass: the same as under and cross, but to stack the minotaur on another enemy. That is a fixed trick (user), so it hardly counts as hard
   // what a click on a dropped item does in one tick from here: [tile you run over, tile you end on, item]. The game's route: breadth first, west, east, south, north, then the corners.
-  // Human mode has three items (user: he does not want to drop them everywhere), normal mode finds one behind every tile
-  const THING = [[], []], STEPS = [-1, 1, N, -N, N - 1, N + 1, -N - 1, -N + 1], DROPS = [T(15, 6), T(11, 14), T(5, 13)];
+  // Only three items (human mode first: the user does not want to drop them everywhere. Normal mode too since 29 Dec 2026: it used to find one behind every tile, 10.7s faster over waves 5 to 11 but too unrealistic)
+  const THING = [], STEPS = [-1, 1, N, -N, N - 1, N + 1, -N - 1, -N + 1], DROPS = [T(15, 6), T(11, 14), T(5, 13)];
   function things(p) {
-    const h = HUMAN ? 1 : 0; if (THING[h][p]) return THING[h][p]; const a = [], b = [], d = new Int16Array(SPOT).fill(-1), l = [p], o = []; d[p] = 0;
+    if (THING[p]) return THING[p]; const a = [], b = [], d = new Int16Array(SPOT).fill(-1), l = [p], o = []; d[p] = 0;
     for (const c of l) for (const e of STEPS) { const q = c + e; if (d[q] >= 0 || !NEXT[c].includes(q)) continue; d[q] = d[c] + 1; a[q] = d[q] == 1 ? q : a[c]; b[q] = d[q] == 2 ? q : b[c]; l.push(q) }
-    if (h) { for (const q of DROPS) if (d[q] > 2) o.push([a[q], b[q], q]) } else { const had = new Set(); for (const q of l) if (d[q] > 2 && !had.has(b[q])) { had.add(b[q]); o.push([a[q], b[q], q]) } }
-    return THING[h][p] = o;
+    for (const q of DROPS) if (d[q] > 2) o.push([a[q], b[q], q]);
+    return THING[p] = o;
   }
   // idle, loop: attacks on you since your last attack by enemies that this one does not hit, and every tile walked in a loop meanwhile (user, 29 Dec 2026: it stepped out only to flick). Free when it hits more than one enemy: priced there too, waves took .7s to 1.6s longer
   function idle(z, i, q, w) { let n = 0; for (let o = 0; o < count; o++) if (o != i && z.H[o] > 0) n += z.A[o]; return !n || w.some(x => x[1].some(h => h[1] != i && h[1] > 1)) ? 0 : EASE.idle * n + EASE.loop * Math.max(0, Math.min(4, z.path - far(z.pa, q) - 1)) }
@@ -1777,11 +1777,11 @@ function makeLate(G, D) {
     film: ([v, i, script]) => run(v, i, 1, null, script),          // plays given moves, for a pasted replay
     show: ([v, i, width, first, t, script, row]) => { if (t) Object.assign(TUNE, t); const w = { ...v, why: v.why !== false }; if (script) { const r = run(w, i, width, first, script); if (r.end == row[0] && Math.abs(r.took - row[1]) < .01 && prints(r.ticks)[1] == row[13]) return r } return run(w, i, width, first) },
   };
-  // for the playback: you ran from p over m to q, under an enemy on b (n wide), and went on over m2 to q2 without an attack. Which item did you click? -1: none, it was an attack click on that enemy
+  // for the playback: you ran from p over m to q, under an enemy on b (n wide), and went on over m2 to q2 without an attack. Which item did you click? One of the three, or in a normal mode run from before 29 Dec 2026 maybe another one. -1: none, it was an attack click on that enemy
   function dropAt(p, m, q, b, n, human, m2, q2) {
     const l = lands("scythe", q, b, n); if (l && l[1] == q2) return -1; const up = new Int16Array(SPOT).fill(-1), d = new Int16Array(SPOT).fill(-1), L = [p]; d[p] = 0; let best = -1, most = -1;
     for (const c of L) for (const e of STEPS) { const t = c + e; if (d[t] < 0 && NEXT[c].includes(t)) { d[t] = d[c] + 1; up[t] = c; L.push(t) } }
-    for (const t of L) { if (d[t] < 3 || (human && !DROPS.includes(t))) continue; const r = []; for (let c = t; c != p; c = up[c]) r.unshift(c); if (r[1] != q || (m >= 0 && r[0] != m)) continue; const v = r[3] == q2 && (m2 < 0 || r[2] == m2) ? 2 : r[2] == q2 || r[3] == q2 ? 1 : 0; if (v > most) { most = v; best = t } }
+    for (const only of human ? [true] : [true, false]) { if (best < 0) for (const t of L) { if (d[t] < 3 || (only && !DROPS.includes(t))) continue; const r = []; for (let c = t; c != p; c = up[c]) r.unshift(c); if (r[1] != q || (m >= 0 && r[0] != m)) continue; const v = r[3] == q2 && (m2 < 0 || r[2] == m2) ? 2 : r[2] == q2 || r[3] == q2 ? 1 : 0; if (v > most) { most = v; best = t } } }
     return best;
   }
   return { jobs, via, dropAt, TYPE, EXTRA, kinds: () => kinds, T, X, Y };
@@ -1844,11 +1844,11 @@ function drawExtras(s,e){for(const k in e.thin)for(const p of e.thin[k]){el("rec
     if(!sure)text("?",{x,y:y+.17,"font-size":.5,"text-anchor":"middle","font-weight":700,fill:"#333"},fx)})}}
 // red X on a dropped item: which item you click on every tick (waves 5 to 11). You end that tick under an enemy, and don't attack it on the next one
 const ITEMS=new WeakMap();function itemsOf(r){let l=ITEMS.get(r.ticks);if(l)return l;const T=r.ticks;ITEMS.set(r.ticks,l=T.map(()=>null));if(!r.solve||!r.solve.late)return l;const e=p=>p?p[0]+34*p[1]:-1;
-  for(let i=1;i<T.length-1;i++){const s=T[i],n=T[i+1],b=T[i-1];if(!s.red||n.act||!s.pos[s.red]||b.you+""==s.you+"")continue;try{const q=late1().dropAt(e(b.you),e(s.over),e(s.you),e(s.pos[s.red]),sz(s.red),!!r.solve.human,e(n.over),e(n.you));if(q>=0)l[i]=[q%34,q/34|0]}catch(x){}}return l}
+  for(let i=1;i<T.length-1;i++){const s=T[i],n=T[i+1],b=T[i-1];if(!s.red||n.act||!s.pos[s.red]||b.you+""==s.you+"")continue;try{const q=late1().dropAt(e(b.you),e(s.over),e(s.you),e(s.pos[s.red]),sz(s.red),!!r.solve.human,e(n.over),e(n.you));if(q>=0)l[i]=[q%34,q/34|0]}catch(x){}}l.fixed=l.every(q=>!q||["15,6","11,14","5,13"].includes(q+""));return l}      // fixed: only the three items that lie there the whole wave. Older normal mode runs click others too
 const noteOf=(r,i)=>{const q=itemsOf(r)[i],s=r.ticks[i];return q?"You click the item on the ground at "+q+" (red X). You end this tick under the "+SAY[s.red]+", and it holds still. Keep running":s.note};
 function draw(){if(setup)return drawSetup();const s=run.ticks[t],last=run.ticks.length-1;marks.replaceChildren();fx.replaceChildren();
   for(let i=Math.max(0,t-1);i<t;i++){const p=run.ticks[i].you;if(p+""!=s.you+""){el("rect",{x:p[0]+.08,y:p[1]+.08,width:.84,height:.84,fill:"none",stroke:"#ff3b30","stroke-width":.08,"stroke-dasharray":".2 .14"},marks)}}
-  {const l=itemsOf(run),seen=new Set();l.forEach((q,i)=>{if(!q||seen.has(q+"")||(!run.solve.human&&Math.abs(i-t)>6))return;seen.add(q+"");el("rect",{x:q[0]+.28,y:q[1]+.28,width:.44,height:.44,rx:.08,fill:"#7a4a1e",stroke:"#fff","stroke-width":.06},fx)});
+  {const l=itemsOf(run),seen=new Set();l.forEach((q,i)=>{if(!q||seen.has(q+"")||(!l.fixed&&Math.abs(i-t)>6))return;seen.add(q+"");el("rect",{x:q[0]+.28,y:q[1]+.28,width:.44,height:.44,rx:.08,fill:"#7a4a1e",stroke:"#fff","stroke-width":.06},fx)});
     if(l[t]){const[x,y]=l[t];el("path",{d:`M${x+.15} ${y+.15}L${x+.85} ${y+.85}M${x+.85} ${y+.15}L${x+.15} ${y+.85}`,stroke:"#e00000","stroke-width":.16},fx)}}
   for(const q of s.sky){const c=q[2]==0;el("rect",{x:q[0],y:q[1],width:1,height:1,fill:c?"#ff2a2a":"#ffb000","fill-opacity":c?.9:.55},marks);el("circle",{cx:q[0]+.5,cy:q[1]+.5,r:.75,fill:"none",stroke:"#d01010","stroke-width":.1},fx);
     text(c?"LANDS":q[2]+"",{x:q[0]+.5,y:q[1]+1.75,"font-size":.6,"text-anchor":"middle","font-weight":700,fill:"#c00000",stroke:"#fff","stroke-width":.14,"paint-order":"stroke"},fx)}
@@ -2128,7 +2128,7 @@ function open(runs,m){if(m)hide(runs[0],"kept",m);for(const r of runs)hide(r,"se
 
 // --- saved solves: kept in this browser, and in a file if you save one
 // VERSION: raise it when a change in the solver gives other results, then older saves are marked as old
-const TABLED=(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),VERSION="14."+TABLED;const verOf=(w,a)=>!isLate(w)?VERSION:a&&a.human?"12.13."+TABLED+".h14":"13."+TABLED;      // 2: measured heal rule for the minotaur, reinforcements at 40.2
+const TABLED=(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),VERSION="14."+TABLED;const verOf=(w,a)=>!isLate(w)?VERSION:a&&a.human?"12.13."+TABLED+".h14":"13."+TABLED+".n2";      // 2: measured heal rule for the minotaur, reinforcements at 40.2
 
 const modeText=a=>(a.with.obl===false?", no obligator":"")+(a.human?", human mode":a.force?", default start":""),keyText=a=>gearText(a)+(a.safe?", avoid damage":"")+modeText(a),armText=(a,w)=>gearText(a)+(a.safe||w==1?"":", damage not avoided")+modeText(a);      // keyText: as it was when avoiding damage was a choice, so older saves are still found
 const gearText=a=>(most(a)?a.energy+"%"+(a.charge?" + Death Charge":"")+(a.surge?" + surge pot":"")+(a.with.claw&&a.with.dinh?"":a.with.claw?", claws":", Dinh's"):"no spec");
