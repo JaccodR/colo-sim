@@ -1612,7 +1612,7 @@ function makeLate(G, D) {
   const LATEST = 66;                                        // a wave that ends on this wave tick (39.6s) or sooner gets no reinforcements
   const hash = s => { const I = s.I; let h = 2166136261 ^ I[ENERGY] * 64 + I[CHARGE] * 8 + I[SURGE] * 4 + I[LEFT]; for (let i = 0; i < JOINED; i++) if (i != TICK) h = Math.imul(h ^ I[i], 16777619); if (HUMAN ? EASE.leave : TUNE.leave) h = Math.imul(h ^ I[AIM], 16777619); if (HUMAN) h = Math.imul(h ^ (I[WAS] ? 4 : 0), 16777619); for (let i = 0; i < count; i++) h = Math.imul(h ^ (s.H[i] / 6 | 0) + 7 * i + (i > 1 && I[GONE + i] > I[TICK] ? 512 * (I[GONE + i] - I[TICK]) : 0), 16777619); return h | 0 };
   // Human mode: what is hard to do in the real game costs ticks in the search, so it only happens when it saves more than that. Set by feel, not measured
-  const EASE = { step: .6, start: .4, turn: .4, drag: .4, cross: 1, under: 1.5, low: 60, left: .4, skip: 3, duck: .4, pass: .2, crowd: .04, out: .6, gun: 2, leave: 2, open: .05, flick: .15, gate: .4, flush: .2, again: 2, idle: .2, loop: 1.2, item: .5, kill: .7 }, HOME = T(7, 10);
+  const EASE = { step: .6, start: .4, turn: .4, drag: .4, cross: 1, under: 1.5, low: 60, left: .4, skip: 3, duck: .4, pass: .2, crowd: .04, out: .6, gun: 2, leave: 2, open: .05, flick: .15, gate: .4, flush: .2, again: 2, idle: .2, loop: 1.2, item: .5, kill: .7, ready: 1 }, HOME = T(7, 10);
   // Gear switches are free (user): 8 items fit in the 2 ticks between attacks at 4 a tick. start: you stood still and click to walk. turn: another way than on the last tick, so one more click. step: a tick of walking on, no click. drag: attack click while out of reach. cross: run over an enemy to stack. under: stand under one.
   // left: every tick that an enemy with at most low HP stays alive. skip: an attack that leaves it alone (not for Dinh's: that hits everyone around you)
   // waves 10 and 11 (user): most people wait west of the north west pillar and venator bow the minotaur and the serpent there. out: a tick anywhere else from WEST on until both are
@@ -1682,6 +1682,7 @@ function makeLate(G, D) {
       const keep = z => { if (tricking() && offTrick(z, z.act)) { pool.push(z); return } if (loose) { let n = -1; for (let i = 2; i < count; i++) if (hurt1(z, i)) n++; if (n > 0) z.lost += loose * n } if (HUMAN) { const s = from; z.act.walk = z.act.p != s.I[P]; z.lost += fuss(z, z.act, i => z.H[i] < s.H[i]) }
         else if (TUNE.step && z.act.p != from.I[P] && !(FORCE && !from.shots)) z.lost += TUNE.step;
         if (TUNE.back && z.act.p != from.I[P] && z.act.p == from.I[PREV] && u > 8) z.lost += TUNE.back;
+        if (HUMAN && !z.act.kind && from.shots && u >= from.I[READY]) z.lost += EASE.ready; // the weapon is ready and nothing is attacked
         z.I[TICK] = u + 1; if (!alive(z) && (z.I[JOINED] || z.last <= LATEST)) { const v = z.last + 1 + HURT * z.took + z.lost; if (v < bestV) { bestV = v; if (best) pool.push(best); best = z; z.val = v } else pool.push(z); return }
         join(z); z.val = u + HURT * z.took + z.lost + z.walked * .02 + (FORCE && !HUMAN && !z.shots && z.H[0] > 0 ? astray(z.I[P]) : 0) + guess(z) - (z.I[ENERGY] / 50 | 0) * SPEC; if (z.val >= bestV) { pool.push(z); return } const h = hash(z), j = slot(h), o = KEY[j] == stamp ? KEY[j + 2] : -1; if (o < 0) { put(j, h, out.length); out.push(z) } else if (z.val < out[o].val) { pool.push(out[o]); out[o] = z } else pool.push(z);
       };
@@ -2128,7 +2129,7 @@ function open(runs,m){if(m)hide(runs[0],"kept",m);for(const r of runs)hide(r,"se
 
 // --- saved solves: kept in this browser, and in a file if you save one
 // VERSION: raise it when a change in the solver gives other results, then older saves are marked as old
-const TABLED=(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),VERSION="14."+TABLED;const verOf=(w,a)=>!isLate(w)?VERSION:a&&a.human?"12.13."+TABLED+".h14":"13."+TABLED+".n2";      // 2: measured heal rule for the minotaur, reinforcements at 40.2
+const TABLED=(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),VERSION="14."+TABLED;const verOf=(w,a)=>!isLate(w)?VERSION:a&&a.human?"12.13."+TABLED+".h15":"13."+TABLED+".n2";      // 2: measured heal rule for the minotaur, reinforcements at 40.2
 
 const modeText=a=>(a.with.obl===false?", no obligator":"")+(a.human?", human mode":a.force?", default start":""),keyText=a=>gearText(a)+(a.safe?", avoid damage":"")+modeText(a),armText=(a,w)=>gearText(a)+(a.safe||w==1?"":", damage not avoided")+modeText(a);      // keyText: as it was when avoiding damage was a choice, so older saves are still found
 const gearText=a=>(most(a)?a.energy+"%"+(a.charge?" + Death Charge":"")+(a.surge?" + surge pot":"")+(a.with.claw&&a.with.dinh?"":a.with.claw?", claws":", Dinh's"):"no spec");
