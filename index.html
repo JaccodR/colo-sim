@@ -1322,8 +1322,8 @@ class Game{
     u.addEventListener("pointermove",e=>{if(!two.has(e.pointerId))return;const old=two.get(e.pointerId);if(two.size==2){const o=[...two].find(q=>q[0]!=e.pointerId)[1],a=Math.hypot(old[0]-o[0],old[1]-o[1]),b=Math.hypot(e.clientX-o[0],e.clientY-o[1]);if(a>5)this.zoomBy(b/a)}else{this.yaw=this.yaw-(e.clientX-old[0])*2.2&2047;this.pitch=Math.max(128,Math.min(this.top||383,this.pitch+(e.clientY-old[1])*1.4))}two.set(e.pointerId,[e.clientX,e.clientY]);this.dirty=true});
     const up=e=>two.delete(e.pointerId);u.addEventListener("pointerup",up);u.addEventListener("pointercancel",up);u.addEventListener("wheel",e=>{e.preventDefault();this.zoomBy(Math.exp(-e.deltaY*.0012))},{passive:false});
     u.addEventListener("keydown",e=>{if(e.key.startsWith("Arrow")){this.keys.add(e.key);this.dirty=true;e.preventDefault();e.stopPropagation()}});u.addEventListener("keyup",e=>this.keys.delete(e.key));u.addEventListener("blur",()=>this.keys.clear())}
-  zoomBy(f){this.zoom=Math.max(110,Math.min(900,(this.now||this.zoom)*f));this.hand=true;this.dirty=true}
-  load(run){this.run=run;this.R=bake(this.poser,run,this.tool);this.packs();this.talk();this.dirty=true;this.hand=false}
+  zoomBy(f){this.zoom=Math.max(110,Math.min(900,this.zoom*f));this.dirty=true}
+  load(run){this.run=run;this.R=bake(this.poser,run,this.tool);this.packs();this.talk();this.dirty=true}
   // what is in the backpack and on you after every tick
   packs(){const H=this.H,R=this.R,T=this.run.ticks,G=H.gear,low=this.run.solve&&this.run.solve.light,worn={...low?G.magic0:G.magic,weapon:H.weapons["Tumeken's shadow"].item},W=n=>H.weapons[n],M=G.melee,D=G.range,m=n=>W(n).item;
     // the user's own backpack, with the shadow, occult and gauntlets already on: the scythe, rancour and gloves are in their places
@@ -1331,10 +1331,7 @@ class Game{
     this.bags=[];let c=0,b=bag,w=worn;for(let i=0;i<T.length;i++){for(;c<R.clicks.length&&R.clicks[c].i<=i;c++){const k=R.clicks[c];if(k.tab!="pack"||k.item=="surge")continue;const n=b.indexOf(k.item),s=this.slot[k.item];k.at=n;if(n<0)continue;b=b.slice();w={...w};b[n]=w[s]||0;w[s]=k.item;}this.bags.push([b,w])}
     let pt="pack";this.tabs=[];for(const k of R.clicks)if(k.tab&&k.tab!=pt){this.tabs.push([k.c-6,k.tab]);pt=k.tab}}
   talk(){const T=this.run.ticks,out=[];T.forEach((s,i)=>{const c=i*30;for(const m of this.tool.say(s,i))out.push([Math.max(0,c),m])});this.lines=out}
-  camera(c){const R=this.R,W=this.gl.width,H=this.gl.height,x=this.mix(R.fx,c),z=this.mix(R.fz,c);this.stage.camera(x,FLOOR-50,z,this.pitch,this.yaw,this.pitch*3+600,(this.hand?this.zoom:this.now=this.wide(c))*H/334)}
-  // until you zoom yourself, the camera zooms out a little for clicks that would be outside the view
-  wide(c){const k=this.ui.width+","+this.ui.height+","+this.yaw+","+this.pitch;if(this.fitFor!=k||this.fitRun!=this.R){this.fitFor=k;this.fitRun=this.R;const h=this.hand;this.needs=[];const W=this.ui.width/this.s,H=this.ui.height/this.s;for(const q of this.R.clicks)if(q.tile||q.foe||q.drop){let z=this.zoom;for(;z>160;z-=10){this.hand=true;const o=this.zoom;this.zoom=z;this.camera(q.c);this.zoom=o;const p=this.aim(q,q.c,W,H);if(p&&p[0]>12&&p[1]>12&&p[0]<W-12&&p[1]<H-12&&!(p[0]>W-245&&p[1]>H-340)&&!(p[0]>W-211&&p[1]<190)&&!(W>=770&&p[0]<522&&p[1]>H-168))break}if(z<this.zoom)this.needs.push([q.c,Math.max(z,160)])}this.hand=h}
-    let z=this.zoom;for(const[a,n]of this.needs){const d=c<a?a-c:c-a;if(d<75){const f=d<25?1:1-(d-25)/50;z=Math.min(z,this.zoom+(n-this.zoom)*f*f*(3-2*f))}}return z}
+  camera(c){const R=this.R,W=this.gl.width,H=this.gl.height,x=this.mix(R.fx,c),z=this.mix(R.fz,c);this.stage.camera(x,FLOOR-50,z,this.pitch,this.yaw,this.pitch*3+600,this.zoom*H/334)}
   // human mode: its items lie there the whole wave. Normal mode uses many, so each one only around its click
   drops(tick){const o=new Map();this.tool.items(this.run).forEach((q,n)=>{if(q&&(this.run.solve.human||Math.abs(n-tick)<=6))o.set(q+"",q)});return[...o.values()]}
   mix(A,c){const i=Math.max(0,Math.min(this.R.n-2,c|0)),f=Math.min(1,c-i);return A[i]+(A[i+1]-A[i])*f}
