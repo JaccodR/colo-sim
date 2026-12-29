@@ -1332,8 +1332,10 @@ class Game{
   talk(){const T=this.run.ticks,out=[];T.forEach((s,i)=>{const c=i*30;for(const m of this.tool.say(s,i))out.push([Math.max(0,c),m])});this.lines=out}
   camera(c){const R=this.R,W=this.gl.width,H=this.gl.height,x=this.mix(R.fx,c),z=this.mix(R.fz,c);this.stage.camera(x,FLOOR-50,z,this.pitch,this.yaw,this.pitch*3+600,(this.hand?this.zoom:this.now=this.wide(c))*H/334)}
   // until you zoom yourself, the camera zooms out a little for clicks that would be outside the view
-  wide(c){const k=this.ui.width+","+this.ui.height+","+this.yaw+","+this.pitch;if(this.fitFor!=k||this.fitRun!=this.R){this.fitFor=k;this.fitRun=this.R;const h=this.hand;this.needs=[];const W=this.ui.width/this.s,H=this.ui.height/this.s;for(const q of this.R.clicks)if(q.tile||q.foe){let z=this.zoom;for(;z>160;z-=10){this.hand=true;const o=this.zoom;this.zoom=z;this.camera(q.c);this.zoom=o;const p=this.aim(q,q.c,W,H);if(p&&p[0]>12&&p[1]>12&&p[0]<W-12&&p[1]<H-12&&!(p[0]>W-245&&p[1]>H-340)&&!(p[0]>W-211&&p[1]<190)&&!(W>=770&&p[0]<522&&p[1]>H-168))break}if(z<this.zoom)this.needs.push([q.c,Math.max(z,160)])}this.hand=h}
+  wide(c){const k=this.ui.width+","+this.ui.height+","+this.yaw+","+this.pitch;if(this.fitFor!=k||this.fitRun!=this.R){this.fitFor=k;this.fitRun=this.R;const h=this.hand;this.needs=[];const W=this.ui.width/this.s,H=this.ui.height/this.s;for(const q of this.R.clicks)if(q.tile||q.foe||q.drop){let z=this.zoom;for(;z>160;z-=10){this.hand=true;const o=this.zoom;this.zoom=z;this.camera(q.c);this.zoom=o;const p=this.aim(q,q.c,W,H);if(p&&p[0]>12&&p[1]>12&&p[0]<W-12&&p[1]<H-12&&!(p[0]>W-245&&p[1]>H-340)&&!(p[0]>W-211&&p[1]<190)&&!(W>=770&&p[0]<522&&p[1]>H-168))break}if(z<this.zoom)this.needs.push([q.c,Math.max(z,160)])}this.hand=h}
     let z=this.zoom;for(const[a,n]of this.needs){const d=c<a?a-c:c-a;if(d<75){const f=d<25?1:1-(d-25)/50;z=Math.min(z,this.zoom+(n-this.zoom)*f*f*(3-2*f))}}return z}
+  // human mode: its items lie there the whole wave. Normal mode uses many, so each one only around its click
+  drops(tick){const o=new Map();this.tool.items(this.run).forEach((q,n)=>{if(q&&(this.run.solve.human||Math.abs(n-tick)<=6))o.set(q+"",q)});return[...o.values()]}
   mix(A,c){const i=Math.max(0,Math.min(this.R.n-2,c|0)),f=Math.min(1,c-i);return A[i]+(A[i+1]-A[i])*f}
   where(a,c){const i=Math.max(0,Math.min(this.R.n-2,c|0));if(Math.abs(a.X[i+1]-a.X[i])>40||Math.abs(a.Z[i+1]-a.Z[i])>40)return[a.X[i],a.Z[i]];return[this.mix(a.X,c),this.mix(a.Z,c)]}
   draw(c){                                                                    // c: steps of 20 ms since the start of the replay
@@ -1343,6 +1345,7 @@ class Game{
     this.camera(c);S.begin();const i=c|0,tick=Math.max(0,Math.min(this.run.ticks.length-1,i/30|0)),[solid,clear]=S.move;
     const show=(m,x,y,z,rot,sx,sy)=>S.put(solid,clear,S.shape(m),m.out,x,y,z,rot,sx,sy,m.now);
     for(const k in R.actors){const a=R.actors[k];if(!a.on[i])continue;const[x,z]=this.where(a,c),m=k=="you"?H.weapons[R.wear[tick]].m:a.d.m,sx=a.d?a.d.sx:1,sy=a.d?a.d.sy:1,A=a.A[i];P.pose(m,A>=0?A:a.M[i],A>=0?a.F[i]:a.MF[i],A>=0&&a.M[i]!=a.set.stand?a.M[i]:-1,a.MF[i]);show(m,x,FLOOR,z,a.R[i],sx,sy)}
+    {const d=H.drop;for(const q of this.drops(tick)){P.pose(d.m,-1,0,-1,0);show(d.m,px(q[0]),FLOOR,pz(q[1]),0,d.sx,d.sy)}}          // the items on the ground that you click for a red X
     const effect=(id,time,x,z,high,rot,loop)=>{const s=H.spots[id],q=s.seq>=0?P.seq(s.seq):null;if(q){if(loop)time%=q.time;else if(time>=q.time)return}else if(!loop&&time>30)return;P.pose(s.m,s.seq,time,-1,0);show(s.m,x,FLOOR-high,z,(rot+s.rot*1024/180)&2047,s.sx,s.sy)};
     for(const s of R.spots){const d=i-s.c;if(d<0||d>200)continue;if(s.at){effect(s.id,d,s.at[0],s.at[1],s.high,s.rot);continue}const a=R.actors[s.who];if(!a||!a.on[i])continue;const[x,z]=this.where(a,c);effect(s.id,d,x,z,s.high,a.R[i])}
     for(const k in R.over[tick]||{}){const a=R.actors[k];if(!a||!a.on[i]||R.gone[k]<=i)continue;const[x,z]=this.where(a,c);R.over[tick][k].forEach((v,j)=>{if(v==2)effect({magic:2681,ranged:2683,melee:2685}[this.tool.orb("orb"+(j+1))],i,x,z,300+100*j,a.R[i],true)})}
@@ -1360,9 +1363,9 @@ class Game{
   screen(c,i,tick){
     const X=this.x,R=this.R,H=this.H,run=this.run,s=run.ticks[tick],dev=this.ui.height,wide=this.ui.width;this.s=Math.max(.5,dev/560>=2?Math.floor(dev/560):dev/560>=1?1+(dev/560>=1.5?.5:0):Math.min(1,Math.max(.5,Math.min(dev/545,wide/520))));const W=wide/this.s,h=dev/this.s;
     X.setTransform(1,0,0,1,0,0);X.clearRect(0,0,wide,dev);X.setTransform(this.s,0,0,this.s,0,0);X.imageSmoothingEnabled=this.s%1!==0;X.imageSmoothingQuality="high";
-    if(this.tiles){for(const k in s.pos)if((s.hp[k]>0||i<R.leave[k])&&R.actors[k])this.tile(s.pos[k],"#00e5ff",R.actors[k].size);this.tile(s.you,"#ffd800")}
-    // the items on the ground that you click for a red X (drawn flat, not a model from the game)
-    {const l=this.tool.items(run),seen=new Set();l.forEach((q,n)=>{if(!q||seen.has(q+"")||(!run.solve.human&&Math.abs(n-tick)>6))return;seen.add(q+"");const u=this.spot(px(q[0]),FLOOR,pz(q[1]));if(!u)return;X.beginPath();X.ellipse(u[0],u[1],7,5,0,0,7);X.fillStyle="#8d8a86";X.fill();X.strokeStyle="#222";X.lineWidth=1;X.stroke();X.fillStyle="#f4f4f4";X.beginPath();X.arc(u[0],u[1]-.5,2.2,0,7);X.fill()})}
+    if(this.tiles){for(const k in s.pos)if((s.hp[k]>0||i<R.leave[k])&&R.actors[k])this.tile(s.pos[k],"#00e5ff",R.actors[k].size);for(const q of this.drops(tick))this.tile(q,"#ff981f");this.tile(s.you,"#ffd800")}
+    // the names of the items on the ground, as RuneLite shows them: an enemy often stands on top of the item
+    for(const q of this.drops(tick)){const u=this.spot(px(q[0]),FLOOR-20,pz(q[1]));if(u)this.text(494,this.H.drop.name,u[0],u[1]-6,"#fff",{mid:true})}
     // over the heads: health, prayer, hits
     for(const k in R.actors){const a=R.actors[k];if(!a.on[i]||k=="thrall")continue;const[x,z]=this.where(a,c),tall=k=="you"?215:a.d.m.high*a.d.sy,top=this.spot(x,FLOOR-tall-15,z),half=this.spot(x,FLOOR-tall/2,z);if(!top)continue;let up=0;const b=(R.bars[k]||[]).filter(q=>q[0]<=i).pop();
       if(b&&i-b[0]<300){const full=this.tool.full(k),w=Math.min(30,Math.max(b[1]>0?1:0,Math.ceil(30*b[1]/full))),u=Math.round(top[0])-15,v=Math.round(top[1])-3;X.fillStyle="#f00";X.fillRect(u,v,30,5);X.fillStyle="#0f0";X.fillRect(u,v,w,5);up=7}
