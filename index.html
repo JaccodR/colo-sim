@@ -217,7 +217,14 @@ function makeSolver(D, WALL, small) {
   const HOP = RUN.map((r, p) => r.map(q => [q, far(p, q) < 2 ? null : [p + LOOK.find(d => NEXT[p].includes(p + d) && NEXT[p + d].includes(q))]]));
   const settled = (p, s, j, k = NONE) => seesS(p, s) && seesJ(p, j) && seesJ(p, k) && !under(p, s, j, k);
   // Every state you can reach from src = [state, state before it] on tick t0, up to tick `last`. You never end a tick under an enemy
-  function explore(src, t0, last, parent, close = 99) {
+  // wide: up to this tick every position is kept, after it only those where two are together, or started far apart and can still meet before tick `last`
+  // (30 Dec 2026: a serpent walked 20 ticks into the manticore and nobody saw that stack). MUCH: never more positions than this for the extra ticks. From those ticks only places with the two together count (note)
+  // LATE: places that only the extra ticks find keep a list of their own (shape + LATE), and only count where the first ticks found nothing: what was found before stays the same
+  const LATE = 2 ** 40, AHEAD = 21, LEAST = 17, CLOSE = 3, MUCH = 2e6; let FARS = 0;      // FARS bits: which pairs start too far apart to meet within 11 ticks
+  const apart = (a, b, two) => a == NONE || b == NONE ? 0 : two ? far(a, b) : far(a, centre(b));
+  const meets = (c, left) => { const [s, j, k] = CFG[c]; return (s != NONE && j != NONE && apart(s, j) <= (FARS & 1 ? left : 3)) || (s != NONE && k != NONE && apart(s, k) <= (FARS & 2 ? left : 3)) || (j != NONE && k != NONE && apart(j, k, true) <= (FARS & 4 ? left : 3)) };
+  const ahead = (s, j, k) => { const a = apart(s, j) - CLOSE, b = apart(s, k) - CLOSE, c = apart(j, k, true) - CLOSE; FARS = (a > 11 ? 1 : 0) + (b > 11 ? 2 : 0) + (c > 11 ? 4 : 0); return Math.max(LEAST, Math.min(AHEAD, Math.max(a, b, c))) };
+  function explore(src, t0, last, parent, close = 99, wide = last) {
     // only the tiles you really reach are kept: a list per enemy position (head, next) and one bit per tile to see if it is new
     const head = new Map(), row = new Map(), W8 = SPOT + 7 >> 3; let now = [], count = 0, size = 4096, tile = new Int16Array(size), tm = new Uint8Array(size), from = new Int32Array(size), mid = new Int16Array(size), next = new Int32Array(size), bits = new Uint8Array(W8 * 256);
     const more = (a, n) => { const b = new a.constructor(n); b.set(a); return b };
@@ -228,10 +235,10 @@ function makeSolver(D, WALL, small) {
       const h = head.get(c); tile[count] = p; tm[count] = t; from[count] = f; mid[count] = m; next[count] = h == undefined ? -1 : h; head.set(c, count++); l.push(c * SPOT + p);
     };
     for (const [k, f] of src) put(Math.floor(k / SPOT), k % SPOT, f, -1, t0, now);
-    for (let t = t0 + 1; t <= last; t++) {
+    for (let t = t0 + 1; t <= last && (t <= wide || count < MUCH); t++) {
       const later = [], add = (c, q, k, m) => { const n = go(c, q), [s, j, k2] = CFG[n]; if (!under(q, s, j, k2) && (close > 90 || (far(s, centre(j)) <= close && (k2 == NONE || far(centre(j), centre(k2)) <= close + 2)))) put(n, q, k, m, t, later) };
       for (const k of now) {
-        const c = Math.floor(k / SPOT), p = k % SPOT, [s, j, k2] = CFG[c];
+        const c = Math.floor(k / SPOT), p = k % SPOT, [s, j, k2] = CFG[c]; if (t > wide && !meets(c, last - t + (k2 == NONE ? 3 : 1))) continue;
         if (!((s != NONE && far(p, s) <= 1) || (j != NONE && far(p, near(j, p)) <= 1) || (k2 != NONE && far(p, near(k2, p)) <= 1))) for (const q of RUN[p]) add(c, q, k, -1);
         else for (const [q, mids] of HOP[p]) {
           if (!mids) { add(c, q, k, -1); continue }
@@ -243,7 +250,7 @@ function makeSolver(D, WALL, small) {
     }
     const find = (c, p) => { let e = head.get(c); while (tile[e] != p) e = next[e]; return e };
     const list = c => { const o = []; for (let e = head.get(c); e >= 0; e = next[e]) o.push(e); return o.sort((a, b) => tile[a] - tile[b]) };      // everything on one enemy position, by tile
-    return { head, tile, tm, from, mid, find, list, t0, parent, count };
+    return { head, tile, tm, from, mid, find, list, t0, wide, parent, count };
   }
   function track(E, c, p) {                                 // [tile, tile you ran over] for every tick from 0
     const o = []; for (;;) { const e = E.find(c, p); o.unshift([p, E.mid[e]]); const k = E.from[e], end = E.tm[e] == E.t0; if (end && !E.parent) return o; c = Math.floor(k / SPOT); p = k % SPOT; if (end) { const a = track(E.parent, c, p); while (a.length < E.t0) a.push([p, -1]); return [...a, ...o] } }
@@ -382,19 +389,20 @@ function makeSolver(D, WALL, small) {
     function note(E, chains, mine = 0, of = 1) {               // mine / of: only this share of the enemy positions
       const found = new Map();
       for (const c of E.head.keys()) {
-        const [s, j, k2] = CFG[c]; let f = null; if (of > 1 && (s * 7 + j * 31 + k2) % of != mine) continue;
-        for (const e of E.list(c)) { const p = E.tile[e], at = E.tm[e]; if (!settled(p, s, j, k2)) continue;
+        const [s, j, k2] = CFG[c]; let f = null, g = null; if (of > 1 && (s * 7 + j * 31 + k2) % of != mine) continue; const near = meets(c, 3);
+        for (const e of E.list(c)) { const p = E.tile[e], at = E.tm[e]; if (!settled(p, s, j, k2) || (at > E.wide && !near)) continue;
           if (at > E.t0) { const k = E.from[e], [a, b, d] = CFG[Math.floor(k / SPOT)]; if (a == s && b == j && d == k2 && settled(k % SPOT, s, j, k2)) continue }   // walking on from here is worked out later
-          if (!f && !(f = found.get(PK(s, j, k2)))) found.set(PK(s, j, k2), f = { s, j, k: k2, at: 99, in: new Map() });
-          const was = f.in.get(p); if (!was || at < was[0]) f.in.set(p, [at, c]); f.at = Math.min(f.at, at + 1);
+          const late = at > E.wide; let h = late ? g : f;
+          if (!h) { const key = PK(s, j, k2) * 2 + (late ? 1 : 0); if (!(h = found.get(key))) found.set(key, h = { s, j, k: k2, at: 99, late, in: new Map() }); if (late) g = h; else f = h }
+          const was = h.in.get(p); if (!was || at < was[0]) h.in.set(p, [at, c]); h.at = Math.min(h.at, at + 1);
         }
       }
       for (const f of found.values()) {
-        const shape = single ? 0 : shapeOf(f.s, f.j, f.k); let ways = null;
+        const shape = (single ? 0 : shapeOf(f.s, f.j, f.k)) + (f.late ? LATE : 0); let ways = null;
         for (const pre of chains) enter(best, shape, f.s, f.j, f.k, Math.max(f.at, pre ? pre.ready : 5) - (pre ? pre.worth : 0), pre ? pre.seq.length : 0, () => [pre, ways || (ways = [...f.in].map(([p, [t, c]]) => [p, t + 1, track(E, c, p)]))], single);
       }
     }
-    const E0 = explore([[cfg(s1, j1, k1) * SPOT + p0, 0]], 0, 11);
+    const far0 = single ? 11 : ahead(s0, j0, k0), E0 = explore([[cfg(s1, j1, k1) * SPOT + p0, 0]], 0, far0, null, 99, 11);
     // Attacks while you drag them: the first on tick 5, maybe a second one right after it
     const quickies = (p, s, j, k, add) => {
       if (k != NONE && far(p, near(k, p)) <= 10 && seesJ(p, k)) add("tbow javB", () => ["tbow", 5, K, [[1, [[1, K, "tbow"]]]], 1]);
@@ -417,9 +425,9 @@ function makeSolver(D, WALL, small) {
       if (settled(p, ...CFG[c0])) all2(p, s, j, k, (key, raw) => into(groups, key, raw, c0, c, p));
       else from(p, s, j, k, W.full, (kind, sp, t, w, r, key) => { if (kind != "smash" && kind != "xbow" && !isSpec(kind)) into(groups, key, () => [kind, sp, t, w(), r], c0, c, p) });
     });
-    const sets = new Map(), shared = (g, t, last, parent, close) => { let h = g.src.size * 7 + t; for (const k of g.src.keys()) h = (h * 31 + k) % 1000000007; h += "/" + (parent.id || 0); if (!sets.has(h)) sets.set(h, { E: null, make: () => explore([...g.src], t, last, parent, close), chains: [] }); return sets.get(h) };
+    const sets = new Map(), shared = (g, t, last, parent, close) => { let h = g.src.size * 7 + t; for (const k of g.src.keys()) h = (h * 31 + k) % 1000000007; h += "/" + (parent.id || 0); if (!sets.has(h)) sets.set(h, { E: null, make: () => explore([...g.src], t, last, parent, close, t == 5 ? 12 : last), chains: [] }); return sets.get(h) };
     const lead = [...groups.values()].sort((a, b) => b.e.value - a.e.value).filter((g, i) => i < 10 || FAST.includes(g.e.key));
-    for (const g of lead) shared(g, 5, 12, E0).chains.push(chain(null, g.e, 5));
+    for (const g of lead) shared(g, 5, Math.max(12, far0), E0).chains.push(chain(null, g.e, 5));
     // jobs: the walks after one attack, and for each of those the walks after a second attack
     const mine = [...sets.values()], drags = c => FAST.includes(c.key) || c.key.startsWith("ven"), list = [];
     mine.forEach((z, i) => { z.id = i + 1; list.push([z, 0]); if (!single && !QUICK) for (const v of [4, 5]) if (z.chains.some(c => c.seq[0].e.speed == v && drags(c))) list.push([z, v, 0], [z, v, 1], [z, v, 2]) });
@@ -444,30 +452,33 @@ function makeSolver(D, WALL, small) {
   function merge(ds) {
     const best = new Map(), { p0, s0, j0, k0, full } = ds[0], single = (s0 == NONE) + (j0 == NONE) + (k0 == NONE) > 1, places = [];
     for (const d of ds) for (const [k, l] of d.best) for (const P of l) P.by.forEach((o, n) => o.forEach(([v, seq, ways]) => enter(best, k, P.s, P.j, P.k, v, n, () => [seq, ways], single)));
-    for (const l of best.values()) for (const P of l) { const got = new Map(); for (const [, seq, ways] of P.by.flat()) { const k = chainKey(seq); if (!got.has(k)) got.set(k, [k, seq, ways]) } places.push([P.s, P.j, [...got.values()], P.k, P.v]) }
+    const had = new Set(); for (const late of [false, true]) for (const [shape, l] of best) if (shape > LATE / 2 == late) for (const P of l) { const id = PK(P.s, P.j, P.k); if (had.has(id)) continue; had.add(id); const got = new Map(); for (const [, seq, ways] of P.by.flat()) { const k = chainKey(seq); if (!got.has(k)) got.set(k, [k, seq, ways]) } places.push([P.s, P.j, [...got.values()], P.k, P.v, late ? 1 : 0]) }
     return { p0, s0, j0, k0, full, places };
   }
   // Two javs give thousands of places: every worker scores its own part roughly and only passes on the best ones
   // The same picture elsewhere in the arena takes about as long, apart from getting there: only the promising ones of those are played again
   const LIKE = new Map();
   function sift(d, most) {
-    const m = merge([d]), W = unpack(m), there = new Map(m.places.map(p => [PK(p[0], p[1], p[3]), p[4] * .6])), all = [];
-    for (const P of W.list) { const k = PK(P.s, P.j, P.k), at = there.get(k), like = P.s + "" == NONE ? null : d.p0 + "/" + (P.s - P.j) + "/" + (P.k - P.j), had = LIKE.get(like); if (like && had != undefined) all.push([had + at, k, P]); else { const v = rough(W, P); if (like && v < NOWHERE) LIKE.set(like, v - at); all.push([v, k, null]) } }
-    const l = all.sort((a, b) => a[0] - b[0]).slice(0, most * 2).map(([v, k, P]) => [P ? rough(W, P) : v, k]).sort((a, b) => a[0] - b[0]).slice(0, most), v = new Map(l.map(z => [z[1], z[0]]));
-    return { p0: d.p0, s0: d.s0, j0: d.j0, k0: d.k0, full: d.full, best: d.best.map(([k, l]) => [k, l.filter(P => v.has(PK(P.s, P.j, P.k))).map(P => ({ ...P, v: v.get(PK(P.s, P.j, P.k)) }))]).filter(b => b[1].length) };
+    const m = merge([d]), W = unpack(m), there = new Map(m.places.map(p => [PK(p[0], p[1], p[3]), p[4] * .6])), v = new Map();
+    for (const late of [0, 1]) { const all = [], top = late ? most / 3 : most;      // the late ones on top of the others, so they never push one out
+    for (const P of W.list) if (P.late == late) { const k = PK(P.s, P.j, P.k), at = there.get(k), like = P.s + "" == NONE ? null : (late ? "L" : "") + d.p0 + "/" + (P.s - P.j) + "/" + (P.k - P.j), had = LIKE.get(like); if (like && had != undefined) all.push([had + at, k, P]); else { const v = rough(W, P); if (like && v < NOWHERE) LIKE.set(like, v - at); all.push([v, k, null]) } }
+    all.sort((a, b) => a[0] - b[0]).slice(0, top * 2).map(([v, k, P]) => [P ? rough(W, P) : v, k]).sort((a, b) => a[0] - b[0]).slice(0, top).forEach(z => v.set(z[1] * 2 + late, z[0])) }
+    return { p0: d.p0, s0: d.s0, j0: d.j0, k0: d.k0, full: d.full, best: d.best.map(([k, l]) => [k, l.map(P => ({ ...P, v: v.get(PK(P.s, P.j, P.k) * 2 + (k > LATE / 2 ? 1 : 0)) })).filter(P => P.v != undefined)]).filter(b => b[1].length) };
   }
   function gather(ds, most) {
-    const all = new Map(), { p0, s0, j0, k0, full } = ds[0];
-    for (const d of ds) for (const [, l] of d.best) for (const P of l) {
-      const at = PK(P.s, P.j, P.k); let g = all.get(at); if (!g) all.set(at, g = { P, v: P.v, open: new Map() }); g.v = Math.min(g.v, P.v);
+    const { p0, s0, j0, k0, full } = ds[0], places = [], had = new Set();
+    for (const late of [0, 1]) { const all = new Map();
+    for (const d of ds) for (const [shape, l] of d.best) if (shape > LATE / 2 == late) for (const P of l) {
+      const at = PK(P.s, P.j, P.k); if (late && had.has(at)) continue; let g = all.get(at); if (!g) all.set(at, g = { P, v: P.v, open: new Map() }); g.v = Math.min(g.v, P.v);
       for (const [v, seq, ways] of P.by.flat()) { const k = chainKey(seq), o = g.open.get(k); if (!o || o[0] > v) g.open.set(k, [v, k, seq, ways]) }
     }
-    const places = [...all.values()].sort((a, b) => a.v - b.v).slice(0, most).map(g => [g.P.s, g.P.j, [...g.open.values()].sort((a, b) => !!a[2] - !!b[2] || a[0] - b[0]).slice(0, 14).map(o => o.slice(1)), g.P.k, g.v]);
+    for (const at of all.keys()) had.add(at);
+    places.push(...[...all.values()].sort((a, b) => a.v - b.v).slice(0, late ? most / 4 : most).map(g => [g.P.s, g.P.j, [...g.open.values()].sort((a, b) => !!a[2] - !!b[2] || a[0] - b[0]).slice(0, 14).map(o => o.slice(1)), g.P.k, g.v, late])) }
     return { p0, s0, j0, k0, full, places };
   }
   function unpack(d) {
     const made = new Map(), W = { ...d, places: new Map() };
-    for (const [s, j, opens, k] of d.places) W.places.set(PK(s, j, k), { s, j, k, open: new Map(opens.map(([k, seq, ways]) => {
+    for (const [s, j, opens, k, , late] of d.places) W.places.set(PK(s, j, k), { s, j, k, late, open: new Map(opens.map(([k, seq, ways]) => {
       if (seq && !made.has(k)) { const q = seq.map(([raw, t]) => ({ e: make(...raw), t })); made.set(k, { key: k, seq: q, ready: q[q.length - 1].t + q[q.length - 1].e.speed }) }
       return [k, { pre: seq && made.get(k), ways }] })) });
     return load(W);
@@ -530,7 +541,7 @@ function makeSolver(D, WALL, small) {
   }
   function drag(W, P, wt, red = RED, most = 0, slack = LOST) {        // most: specs you may use on the way, slack: how many ticks an attack may be late
     const old = [...P.open.values()].map(o => { const at = Math.min(...o.ways.map(w => w[1])); return [Math.max(at, o.pre ? o.pre.ready : 5) - (o.pre ? gain(o.pre.seq.map(a => a.e), wt) : 0) + (SAFE && o.ways.every(w => laneOf(W, o, w[0]).risk > 1) ? 2 * HURT : 0), at] }), had = Math.min(...old.map(o => o[0]));
-    const T1 = Math.min(23, Math.min(...old.map(o => o[1])) + LATER), gs = P.s, gj = P.j, gk = P.k;
+    const T1 = Math.min(...old.map(o => o[1])) + LATER, gs = P.s, gj = P.j, gk = P.k;
     if (!REC) REC = { par: new Int32Array(ROOM), cfg: new Int32Array(ROOM), hit: new Int32Array(ROOM), tile: new Int16Array(ROOM), mid: new Int16Array(ROOM), sunk: new Int32Array(ROOM), beat: new Int16Array(ROOM) };
     const { par, cfg: at, hit, tile, mid, sunk, beat } = REC, atk = [{ prev: -1, e: null, t: 0, ready: 5, got: [0, 0, 0, 0, 0], worth: 0, used: 0 }], known = new Map(), ends = new Map(); let n = 0;
     const strike = (prev, e, t) => {
@@ -1076,7 +1087,7 @@ function makeSolver(D, WALL, small) {
   let W = null;                                                 // kept between messages in a worker
   const jobs = {
     beast: v => { BEAST = v ? 1 : 0; HP[J] = v ? 250 : 220; GONE[J] = v ? 4 : 3 },
-    prepare: ([a, part = 0, parts = 1, plain]) => { QUICK = !!plain; const r = prepare(a[0], a[1], a[2], a[3], part, parts); return r.k0 == NONE ? r : sift(r, 120) }, merge, gather: ds => gather(ds, 400), load: d => { W = unpack(d); return W.list.length }, spots: () => W.list.map(P => [P.s, P.j, 0, P.k]),      // spots: loading drops places you can't use, so only this list has the numbers of the search
+    prepare: ([a, part = 0, parts = 1, plain]) => { QUICK = !!plain; const r = prepare(a[0], a[1], a[2], a[3], part, parts); return r.k0 == NONE ? r : sift(r, 120) }, merge, gather: ds => gather(ds, 400), load: d => { W = unpack(d); return W.list.length }, spots: () => W.list.map(P => [P.s, P.j, 0, P.k, 0, P.late]),      // spots: loading drops places you can't use, so only this list has the numbers of the search
     drag: v => { DRAG = v }, red: v => { RED = v }, spec: s => { SAFE = !!s.safe; ENERGY = s.energy; CHARGE = s.charge || 0; SURGE = s.surge ? 1 : 0; WITH = s.with || { claw: true, dinh: true }; SPECS = Math.floor((ENERGY + 15 * CHARGE + 25 * SURGE) / 50) }, wipe, rough: ([from, step]) => { const o = []; for (let i = from; i < W.list.length; i += step) o.push([rough(W, W.list[i]), i]); return o },
     some: l => l.map(i => [drop(W.list[i], quick(W, W.list[i])), i]),
     quick: ([from, step]) => { const o = []; for (let i = from; i < W.list.length; i += step) o.push([drop(W.list[i], quick(W, W.list[i])), i]); return o },
@@ -2095,24 +2106,26 @@ async function attempt(c,wave,at,arm,go){if(isLate(wave))return workLate(c,wave,
 async function workEarly(c,wave,at,arm,go,far){const[PAIR,ONE,MOST,TOP3,TOP,FAR,CHECK,TRIES,SURE]=EARLYDEEP[c.depth-1],ID=far&&"s"+Math.random().toString(36).slice(2);const three=!!at.jav2,MA=wave==4;G.jobs.wipe();G.jobs.spec(arm);
     let plan,q;if(far){go("Working out where they can walk...",.02);const n0=c.hands.length*4,ask=async(...j)=>(await c.all([j]))[0];await ask("e:new",[ID,arm,MA,n0]);
       await c.all(Array.from({length:n0},(_,i)=>["e:prepare",[ID,[T(at.you),T(at.serpent),T(at.jav),T(at.jav2)],i]]),v=>go("Working out where they can walk, and whether they can stack...",.02+.1*v));if(busy!=c)throw Error("stopped");plan=await ask("e:join",[ID]);
-      const all=[...plan.places.keys()].slice(0,three?200:1e9).sort((a,b)=>a%n0-b%n0||a-b);      // in the order the page would do them, so equally good places are picked the same way
+      const all=[...plan.places.keys()].filter(n=>!three||n<200||plan.places[n][5]==1).sort((a,b)=>a%n0-b%n0||a-b);      // in the order the page would do them, so equally good places are picked the same way
       q=(await c.all(all.map(i=>["e:quick",[ID,i]]),v=>go("Comparing the places where they can stop...",.12+.18*v))).sort((a,b)=>a[0]-b[0])}
     else{
     go("Working out where they can walk...",.02);await Promise.all(c.hands.map(h=>h("spec",arm)));await Promise.all(c.hands.map(h=>h("beast",MA)));const n0=c.hands.length*4,parts=await c.all(Array.from({length:n0},(_,i)=>["prepare",[[T(at.you),T(at.serpent),T(at.jav),T(at.jav2)],i,n0]]),v=>go("Working out where they can walk, and whether they can stack...",.02+.1*v));if(busy!=c)throw Error("stopped");
     plan=three?G.jobs.gather(parts):G.jobs.merge(parts);parts.length=0;c.fresh();await Promise.all(c.hands.map(h=>h("spec",arm)));await Promise.all(c.hands.map(h=>h("beast",MA)));await Promise.all(c.hands.map(h=>h("load",plan)));plan.places=await c.hands[0]("spots");
-    const cuts=c.hands.length*4,firsts=[...plan.places.keys()].slice(0,200);q=(await c.all(Array.from({length:cuts},(_,i)=>three?["some",firsts.filter(n=>n%cuts==i)]:["quick",[i,cuts]]),v=>go("Comparing the places where they can stop...",.12+.18*v))).flat().sort((a,b)=>a[0]-b[0]);
+    const cuts=c.hands.length*4,firsts=[...plan.places.keys()].filter(n=>n<200||plan.places[n][5]==1);q=(await c.all(Array.from({length:cuts},(_,i)=>three?["some",firsts.filter(n=>n%cuts==i)]:["quick",[i,cuts]]),v=>go("Comparing the places where they can stop...",.12+.18*v))).flat().sort((a,b)=>a[0]-b[0]);
     }
     q=q.filter(z=>z[0]<999);if(!q.length||q[0][0]>98)throw Error("none");      // 999: you can't attack anything there
-    const two=[at.serpent,at.jav,at.jav2].filter(Boolean).length>1,isStack=w=>two&&G.laps(w[0],w[1],w[3]),pool=q.slice(0,two?PAIR:ONE);for(const z of q)if(pool.length<MOST&&!pool.includes(z)&&isStack(plan.places[z[1]]))pool.push(z);
+    const two=[at.serpent,at.jav,at.jav2].filter(Boolean).length>1,isStack=w=>two&&G.laps(w[0],w[1],w[3]),slow=z=>plan.places[z[1]][5]==1,first=q.filter(z=>!slow(z)),late=q.filter(slow).slice(0,Math.ceil(PAIR/2)),pool=first.slice(0,two?PAIR:ONE);for(const z of first)if(pool.length<MOST&&!pool.includes(z)&&isStack(plan.places[z[1]]))pool.push(z);
+    pool.push(...late);      // stacks that only form after a long walk (LATE in the solver) come on top, so the usual places are all still tried
     const wv=c.depth<2?[]:await c.all(pool.map(z=>far?["e:weave",[ID,z[1]]]:["weave",[z[1]]]),v=>go("Fitting attacks into the walk...",.3+.12*v));if(busy!=c)throw Error("stopped");if(far)await c.all([["e:add",[ID,wv.map(z=>z.i)]]]);else await Promise.all(c.hands.map(h=>h("add",wv)));
     for(const z of wv)if(z.better>0)pool.find(x=>x[1]==z.i)[0]-=z.better*.6;pool.sort((a,b)=>a[0]-b[0]);
-    const spot=plan.places,top=pool.slice(0,three?TOP3:TOP);
-    for(const z of pool.filter(z=>isStack(spot[z[1]])).slice(0,2))if(!top.includes(z))top.push(z);   // always work out the two best stacks too
+    const spot=plan.places,near=pool.filter(z=>!slow(z)),top=near.slice(0,three?TOP3:TOP).concat(pool.filter(slow).slice(0,Math.ceil((three?TOP3:TOP)/2)));
+    for(const z of near.filter(z=>isStack(spot[z[1]])).slice(0,2))if(!top.includes(z))top.push(z);   // always work out the two best stacks too
     let every=(await c.all(top.map(z=>far?["e:deep",[ID,z[1],false]]:["deep",[z[1]]]),v=>go("Trying attack orders for the best places...",.42+(three?.2:.43)*v))).flat().sort((a,b)=>a.v-b.v);
-    if(three){const best=[...new Set(every.map(w=>top.find(z=>spot[z[1]][0]==w.s&&spot[z[1]][1]==w.j&&spot[z[1]][3]==w.k)[1]))].slice(0,FAR);every=every.concat((await c.all(best.map(i=>far?["e:deep",[ID,i,true]]:["deep",[i,true]]),v=>go("Trying far more orders for the best places...",.62+.23*v))).flat()).sort((a,b)=>a.v-b.v)}
+    if(three){const best=[...new Set(every.map(w=>top.find(z=>spot[z[1]][0]==w.s&&spot[z[1]][1]==w.j&&spot[z[1]][3]==w.k)[1]))].filter((i,n,l)=>n<FAR||(!slow([0,i])&&l.slice(0,n).filter(i=>!slow([0,i])).length<FAR));every=every.concat((await c.all(best.map(i=>far?["e:deep",[ID,i,true]]:["deep",[i,true]]),v=>go("Trying far more orders for the best places...",.62+.23*v))).flat()).sort((a,b)=>a.v-b.v)}
     // the second best plan has to use another weapon or target in its first three attacks, not just another tile or tick
     const sig=w=>[...(w.open||"").split(" > "),w.first,w.second].filter(Boolean).map(x=>x.replace(/@\d+/g,"").replace(/^(ven \w+).*/,"$1")).slice(0,3).join(" > ");
-    const d=every.slice(0,Math.ceil(CHECK*2/3));for(const w of every)if(d.length<CHECK&&!d.includes(w)&&sig(w)!=sig(d[0]))d.push(w);const st=every.find(w=>isStack([w.s,w.j,0,w.k]));
+    const far2=w=>slow(top.find(z=>spot[z[1]][0]==w.s&&spot[z[1]][1]==w.j&&spot[z[1]][3]==w.k)),usual=every.filter(w=>!far2(w)),d=usual.slice(0,Math.ceil(CHECK*2/3));for(const w of usual)if(d.length<CHECK&&!d.includes(w)&&sig(w)!=sig(d[0]))d.push(w);d.push(...every.filter(far2).slice(0,Math.ceil(CHECK/2)));      // the late stacks on top again: they can all fail the check
+    const st=every.find(w=>isStack([w.s,w.j,0,w.k]));
     if(far){const few=[...new Set(d.map(w=>top.find(z=>spot[z[1]][0]==w.s&&spot[z[1]][1]==w.j&&spot[z[1]][3]==w.k)[1]))],[part]=await c.all([["e:give",[ID,few]]]);if(busy!=c)throw Error("stopped");await Promise.all(c.hands.map(async h=>{await h("spec",arm);await h("beast",MA);await h("load",part)}))}
     const v=await c.all(d.map(w=>["tidy",[w,SURE,9e5]]),x=>go("Checking the best orders again...",.86+.05*x)),k=await c.all(d.map(w=>["check",[w,200]]));
     const ok=d.map((w,i)=>[v[i],w,k[i]]).filter(z=>z[2].moved<.02&&z[2].late<.01&&z[2].sky<.25).map(z=>[z[0]+z[2].sky*1.2+z[2].busy*1.5,z[1],z[2]]).sort((a,b)=>a[0]-b[0]);if(!ok.length)throw Error("none");
@@ -2131,7 +2144,7 @@ function open(runs,m){if(m)hide(runs[0],"kept",m);for(const r of runs)hide(r,"se
 
 // --- saved solves: kept in this browser, and in a file if you save one
 // VERSION: raise it when a change in the solver gives other results, then older saves are marked as old
-const TABLED=(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),VERSION="14."+TABLED;const verOf=(w,a)=>!isLate(w)?VERSION:a&&a.human?"12.13."+TABLED+".h15":"13."+TABLED+".n2";      // 2: measured heal rule for the minotaur, reinforcements at 40.2
+const TABLED=(x=>{let h=0;for(let i=0;i<x.length;i++)h=Math.imul(h,31)+x.charCodeAt(i)|0;return(h>>>0).toString(36)})(JSON.stringify(TABLES)),VERSION="15."+TABLED;const verOf=(w,a)=>w==1?"14."+TABLED:!isLate(w)?VERSION:a&&a.human?"12.13."+TABLED+".h15":"13."+TABLED+".n2";      // 2: measured heal rule for the minotaur, reinforcements at 40.2
 
 const modeText=a=>(a.with.obl===false?", no obligator":"")+(a.human?", human mode":a.force?", default start":""),keyText=a=>gearText(a)+(a.safe?", avoid damage":"")+modeText(a),armText=(a,w)=>gearText(a)+(a.safe||w==1?"":", damage not avoided")+modeText(a);      // keyText: as it was when avoiding damage was a choice, so older saves are still found
 const gearText=a=>(most(a)?a.energy+"%"+(a.charge?" + Death Charge":"")+(a.surge?" + surge pot":"")+(a.with.claw&&a.with.dinh?"":a.with.claw?", claws":", Dinh's"):"no spec");
@@ -2176,7 +2189,7 @@ async function trust(text){const{key,ver,wave,at,arm,depth,average,usual,skip,wh
   for(const q of unpack(data)){sane(q);if(!q.solve||typeof q.solve!="object"||typeof q.solve.average!="number")throw Error("solve")}if(key==null)return{m:null,data};
   const m={key,depth,ver,wave,at,arm,average,usual,skip,when};proper(m);if(!Object.values(at).every(p=>p==null||(Array.isArray(p)&&p.length==2&&p.every(z=>Number.isInteger(z)&&z>=0&&z<34)))||key!=keyOf(wave,at,arm)||!Number.isInteger(depth)||depth<1||depth>5||typeof average!="number"||typeof usual!="number"||typeof when!="string"||(skip!=null&&typeof skip!="number"))throw Error("solve");return{m,data}}
 // a spawn can be in the store more than once: the deepest search first, and the next one when that one is not a real solve
-$("getall").onclick=async()=>{fetching=true;savedList();const by=new Map();let n=0,had=0,bad=0,say,warn;try{tell("Looking for shared solves...");const vers=[...new Set([verOf(1),verOf(5),verOf(5,{human:true})])].join();for(let at=0;;){const{solves,next}=await(await call("/list?ver="+vers+"&after="+at)).json();for(const[code,key,depth]of solves){if(!by.has(key))by.set(key,[]);by.get(key).push([code,depth])}if(!(next>at))break;at=next}
+$("getall").onclick=async()=>{fetching=true;savedList();const by=new Map();let n=0,had=0,bad=0,say,warn;try{tell("Looking for shared solves...");const vers=[...new Set([verOf(1),verOf(2),verOf(5),verOf(5,{human:true})])].join();for(let at=0;;){const{solves,next}=await(await call("/list?ver="+vers+"&after="+at)).json();for(const[code,key,depth]of solves){if(!by.has(key))by.set(key,[]);by.get(key).push([code,depth])}if(!(next>at))break;at=next}
     let want=[];for(const[key,l]of by){l.sort((a,b)=>b[1]-a[1]);const o=saved.get(key),z=o&&now2(o)?l.filter(x=>x[1]>deepOf(o)):l;if(z.length)want.push([key,z.slice(0,9)]);else had++}const all=want.length;
     while(want.length){const part=want.splice(0,20);tell("Importing shared solves: "+n+" of "+all+"...");const got=new Map(await(await call("/many?codes="+part.map(x=>x[1][0][0]))).json());
       for(const[key,l]of part){const code=l.shift()[0];try{const{m,data}=await trust(got.get(code)),o=saved.get(key);if(!m||m.key!=key||!now2(m))throw Error("other");if(!o||!now2(o)||deepOf(o)<m.depth)await put({...m,code},data);n++}catch(x){if(l.length)want.push([key,l]);else if(saved.has(key))had++;else bad++}}}
