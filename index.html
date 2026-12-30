@@ -452,7 +452,7 @@ function makeSolver(D, WALL, small) {
   const LIKE = new Map();
   function sift(d, most) {
     const m = merge([d]), W = unpack(m), there = new Map(m.places.map(p => [PK(p[0], p[1], p[3]), p[4] * .6])), all = [];
-    for (const P of W.list) { const k = PK(P.s, P.j, P.k), at = there.get(k), like = P.s + "" == NONE ? null : d.p0 + "/" + (P.s - P.j) + "/" + (P.k - P.j), had = LIKE.get(like); if (like && had != undefined) all.push([had + at, k, P]); else { const v = rough(W, P); if (like) LIKE.set(like, v - at); all.push([v, k, null]) } }
+    for (const P of W.list) { const k = PK(P.s, P.j, P.k), at = there.get(k), like = P.s + "" == NONE ? null : d.p0 + "/" + (P.s - P.j) + "/" + (P.k - P.j), had = LIKE.get(like); if (like && had != undefined) all.push([had + at, k, P]); else { const v = rough(W, P); if (like && v < NOWHERE) LIKE.set(like, v - at); all.push([v, k, null]) } }
     const l = all.sort((a, b) => a[0] - b[0]).slice(0, most * 2).map(([v, k, P]) => [P ? rough(W, P) : v, k]).sort((a, b) => a[0] - b[0]).slice(0, most), v = new Map(l.map(z => [z[1], z[0]]));
     return { p0: d.p0, s0: d.s0, j0: d.j0, k0: d.k0, full: d.full, best: d.best.map(([k, l]) => [k, l.filter(P => v.has(PK(P.s, P.j, P.k))).map(P => ({ ...P, v: v.get(PK(P.s, P.j, P.k)) }))]).filter(b => b[1].length) };
   }
@@ -767,13 +767,15 @@ function makeSolver(D, WALL, small) {
     const C = ready(W, P), rule = []; for (let al = 1; al < 32; al++) if ((al & W.full) == al) rule[al] = C.get(al)[0];
     return { C, P, open: o, full: W.full, rule, turn: [], first: rule[W.full], second: rule[W.full] };
   }
+  const NOWHERE = 999;                                       // no tile here sees everyone and reaches someone (far apart, with a pillar in between): never a place to stop
   function rough(W, P) {                                     // even rougher, for the thousands of places of two javs: the strongest attack every time
     const C = P.C = place(P.s, P.j, P.k), m = C.get(W.full)[0]; let v = 99;     // the attacks per situation are looked up when it comes up
+    if (!m) return drop(P, NOWHERE);
     for (const o of [...P.open.values()].sort((a, b) => !!a.pre - !!b.pre).slice(0, 2)) { arrive(P, o); v = Math.min(v, mean(W, { C, P, open: o, full: W.full, rule: Object.assign([], { [W.full]: m }), turn: [], first: m, second: m }, 24)) }
     return drop(P, v);
   }
   function quick(W, P) {                                     // a rough time for a place, to throw out the bad ones
-    const C = ready(W, P), opens = [...P.open.values()].sort((a, b) => !!a.pre - !!b.pre), all = C.get(W.full);
+    const C = ready(W, P), opens = [...P.open.values()].sort((a, b) => !!a.pre - !!b.pre), all = C.get(W.full); if (!all.length) return NOWHERE;
     let Q = base(W, P, opens[0]), v = mean(W, Q, 60);
     for (const al of W.k0 == NONE ? [7, 3, 1] : [23, 19, 17, 1, 16]) if ((al & W.full) == al) for (const e of C.get(al).slice(0, 25)) { const R = copy(Q); R.rule[al] = e; const x = mean(W, R, 60); if (x < v) { v = x; Q = R } }
     for (const m of all) { const R = copy(Q); R.rule[W.full] = R.first = R.second = m; const x = mean(W, R, 60); if (x < v) { v = x; Q = R } }
@@ -2100,7 +2102,7 @@ async function workEarly(c,wave,at,arm,go,far){const[PAIR,ONE,MOST,TOP3,TOP,FAR,
     plan=three?G.jobs.gather(parts):G.jobs.merge(parts);parts.length=0;c.fresh();await Promise.all(c.hands.map(h=>h("spec",arm)));await Promise.all(c.hands.map(h=>h("beast",MA)));await Promise.all(c.hands.map(h=>h("load",plan)));plan.places=await c.hands[0]("spots");
     const cuts=c.hands.length*4,firsts=[...plan.places.keys()].slice(0,200);q=(await c.all(Array.from({length:cuts},(_,i)=>three?["some",firsts.filter(n=>n%cuts==i)]:["quick",[i,cuts]]),v=>go("Comparing the places where they can stop...",.12+.18*v))).flat().sort((a,b)=>a[0]-b[0]);
     }
-    if(!q.length||q[0][0]>98)throw Error("none");
+    q=q.filter(z=>z[0]<999);if(!q.length||q[0][0]>98)throw Error("none");      // 999: you can't attack anything there
     const two=[at.serpent,at.jav,at.jav2].filter(Boolean).length>1,isStack=w=>two&&G.laps(w[0],w[1],w[3]),pool=q.slice(0,two?PAIR:ONE);for(const z of q)if(pool.length<MOST&&!pool.includes(z)&&isStack(plan.places[z[1]]))pool.push(z);
     const wv=c.depth<2?[]:await c.all(pool.map(z=>far?["e:weave",[ID,z[1]]]:["weave",[z[1]]]),v=>go("Fitting attacks into the walk...",.3+.12*v));if(busy!=c)throw Error("stopped");if(far)await c.all([["e:add",[ID,wv.map(z=>z.i)]]]);else await Promise.all(c.hands.map(h=>h("add",wv)));
     for(const z of wv)if(z.better>0)pool.find(x=>x[1]==z.i)[0]-=z.better*.6;pool.sort((a,b)=>a[0]-b[0]);
